@@ -217,7 +217,8 @@ it works in the terminal; the iOS shell then only maps effects to iOS's APIs and
 It has three modes:
 
 - **`chat`** (`make chat`): talk to a real model through llama.cpp, with the clock and the calculator as tools.
-  Ctrl-C stops a reply; `--log` records the session for `replay`; `--think` lets reasoning models reason. Later:
+  Replies show as they are generated: the shell displays the text so far, and the core still decides on the finished
+  reply alone. Ctrl-C stops a reply; `--log` records the session for `replay`; `--think` lets reasoning models reason. Later:
   `/feedback <signal>`, `/state` (print the core's state), `/tools`, `/model`.
 - **`drive`**: read messages as JSON lines from a file or stdin and print each effect as a JSON line. This tests the
   core with no model at all, and it is how the tests and the fuzzer drive it. A scripted fake model (replies, tool

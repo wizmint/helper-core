@@ -297,9 +297,19 @@ static char *write_reply(const common_chat_msg &msg, int tokens)
     return out;
 }
 
+// The part of `now` that `shown` did not have yet; nothing when the parse changed what came before.
+static std::string added(std::string &shown, const std::string &now)
+{
+    if (now.size() <= shown.size() || now.compare(0, shown.size(), shown) != 0)
+        return "";
+    std::string more = now.substr(shown.size());
+    shown = now;
+    return more;
+}
+
 generate_status model_generate(helper_model *m, const char *request_json, int max_tokens, int think,
-                               volatile sig_atomic_t *stop, void (*progress)(void *ctx, int tokens), void *pctx,
-                               char **reply, char *err, size_t errlen)
+                               volatile sig_atomic_t *stop, generate_progress progress, void *pctx, char **reply,
+                               char *err, size_t errlen)
 {
     *reply = nullptr;
     yyjson_doc *doc = yyjson_read(request_json, std::strlen(request_json), 0);
@@ -355,6 +365,9 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         if (smpl == nullptr)
             throw std::runtime_error("llama.cpp could not set up sampling");
 
+        // `preview` parses the reply as it grows, for showing; `session` parses it once, whole, at the end.
+        common_chat_session preview = session;
+        std::string shown_reasoning, shown_text;
         common_chat_input out;
         std::string text;
         int n = 0;
@@ -372,8 +385,14 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
             out.append(piece, tok);
             text += piece;
             n++;
-            if (progress != nullptr)
-                progress(pctx, n);
+            if (progress != nullptr) {
+                common_chat_input chunk;
+                chunk.append(piece, tok);
+                const common_chat_msg &partial = preview.feed(chunk);
+                std::string r = added(shown_reasoning, partial.reasoning_content);
+                std::string t = added(shown_text, partial.content);
+                progress(pctx, r.c_str(), t.c_str(), n);
+            }
             bool stopped_by_text = false;
             for (const auto &s : session.additional_stops()) {
                 if (!s.empty() && text.size() >= s.size() && text.compare(text.size() - s.size(), s.size(), s) == 0) {

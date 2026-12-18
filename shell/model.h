@@ -30,12 +30,16 @@ void model_free(helper_model *m);
 
 typedef enum { GENERATE_DONE, GENERATE_STOPPED, GENERATE_FAILED } generate_status;
 
+/* What the reply has added since the last call, as it is generated, for showing only: tool calls are left out, and
+ * the finished reply decides. Either text may be empty. */
+typedef void (*generate_progress)(void *ctx, const char *reasoning, const char *text, int tokens);
+
 /* Runs one call_model request: `request_json` is the effect's "request" object. On GENERATE_DONE, *reply is a JSON
  * object with "parts", "tool_calls" and "tokens" for a model_replied message, to free with free(). `stop` is checked
- * between tokens; `progress` is called with the number of tokens so far. `think` lets reasoning models reason. */
+ * between tokens. `think` lets reasoning models reason. */
 generate_status model_generate(helper_model *m, const char *request_json, int max_tokens, int think,
-                               volatile sig_atomic_t *stop, void (*progress)(void *ctx, int tokens), void *ctx,
-                               char **reply, char *err, size_t errlen);
+                               volatile sig_atomic_t *stop, generate_progress progress, void *ctx, char **reply,
+                               char *err, size_t errlen);
 
 #ifdef __cplusplus
 }

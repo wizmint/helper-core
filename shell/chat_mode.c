@@ -143,6 +143,41 @@ static void add_text_parts(yyjson_mut_doc *d, yyjson_mut_val *root, const char *
 
 /* ---- what the shell holds ---- */
 
+
+
+typedef struct {
+    char *p;
+    size_t n, cap;
+} text_buf;
+
+static void buf_add(text_buf *b, const char *text)
+{
+    size_t k = strlen(text);
+    if (b->n + k + 1 > b->cap) {
+        size_t bigger = (b->n + k + 1) * 2;
+        char *p = realloc(b->p, bigger);
+        if (p == NULL)
+            return;
+        b->p = p;
+        b->cap = bigger;
+    }
+    memcpy(b->p + b->n, text, k + 1);
+    b->n += k;
+}
+
+/* The part of `text` the screen does not have yet: all of it, unless it starts with what was streamed. */
+static const char *not_shown(text_buf *b, const char *text)
+{
+    size_t k = b->n;
+    b->n = 0;
+    if (k == 0 || strncmp(text, b->p, k) != 0)
+        return text;
+    text += k;
+    while (*text == ' ' || *text == '\n')
+        text++;
+    return text;
+}
+
 typedef struct {
     queue q;
     FILE *log;
@@ -150,6 +185,9 @@ typedef struct {
     int think;
     helper_model *model;
     char model_name[256];
+    /* What the model call under way has already put on the screen, so the finished reply is not shown twice. */
+    text_buf streamed_reasoning, streamed_text;
+    int counting;   /* the token count is on the screen's last line */
 } shell;
 
 static const char *str_of(yyjson_val *obj, const char *key)
@@ -219,10 +257,32 @@ static void load(shell *sh, yyjson_val *effect)
     push(&sh->q, finish(d, root));
 }
 
-static void progress(void *ctx, int tokens)
+/* New text goes straight to the screen; while there is none (a tool call being written), a token count. */
+static void progress(void *ctx, const char *reasoning, const char *text, int tokens)
 {
-    (void)ctx;
-    fprintf(stderr, "\r  \033[2m… %d tokens\033[0m", tokens);
+    shell *sh = ctx;
+    if (*reasoning == '\0' && *text == '\0') {
+        if (sh->streamed_reasoning.n == 0 && sh->streamed_text.n == 0) {
+            fprintf(stderr, "\r  \033[2m… %d tokens\033[0m", tokens);
+            sh->counting = 1;
+        }
+        return;
+    }
+    if (sh->counting) {
+        fputs("\r\033[K", stderr);
+        sh->counting = 0;
+    }
+    if (*reasoning) {
+        printf("\033[2m%s\033[0m", reasoning);
+        buf_add(&sh->streamed_reasoning, reasoning);
+    }
+    if (*text) {
+        if (sh->streamed_reasoning.n > 0 && sh->streamed_text.n == 0)
+            printf("\n\n");
+        printf("%s", text);
+        buf_add(&sh->streamed_text, text);
+    }
+    fflush(stdout);
 }
 
 static void call(shell *sh, yyjson_val *effect)
@@ -231,13 +291,18 @@ static void call(shell *sh, yyjson_val *effect)
     char *request = yyjson_val_write(yyjson_obj_get(effect, "request"), 0, NULL);
     char *reply = NULL, err[512] = "";
     generate_status status = GENERATE_FAILED;
+    sh->streamed_reasoning.n = sh->streamed_text.n = 0;
     if (sh->model == NULL)
         snprintf(err, sizeof err, "no model is loaded");
     else if (request != NULL)
         status = model_generate(sh->model, request, (int)yyjson_get_int(yyjson_obj_get(effect, "max_tokens")),
-                                sh->think, &interrupted, progress, NULL, &reply, err, sizeof err);
+                                sh->think, &interrupted, progress, sh, &reply, err, sizeof err);
     free(request);
-    fputs("\r\033[K", stderr);
+    if (sh->counting)
+        fputs("\r\033[K", stderr);
+    sh->counting = 0;
+    if (sh->streamed_reasoning.n > 0 || sh->streamed_text.n > 0)
+        printf("\n");
 
     yyjson_mut_val *root;
     yyjson_mut_doc *d;
@@ -286,17 +351,21 @@ static void tool(shell *sh, yyjson_val *effect)
 
 /* ---- the effects that only tell ---- */
 
-static void show(yyjson_val *effect)
+static void show(shell *sh, yyjson_val *effect)
 {
     const char *event = str_of(effect, "event");
     if (strcmp(event, "text") == 0) {
         size_t i, max;
         yyjson_val *p;
         yyjson_arr_foreach(yyjson_obj_get(effect, "parts"), i, max, p) {
-            if (strcmp(str_of(p, "type"), "reasoning") == 0)
-                printf("\033[2m%s\033[0m\n\n", str_of(p, "text"));
+            int reasoning = strcmp(str_of(p, "type"), "reasoning") == 0;
+            const char *rest = not_shown(reasoning ? &sh->streamed_reasoning : &sh->streamed_text, str_of(p, "text"));
+            if (*rest == '\0')
+                continue;
+            if (reasoning)
+                printf("\033[2m%s\033[0m\n\n", rest);
             else
-                printf("%s\n", str_of(p, "text"));
+                printf("%s\n", rest);
         }
     } else if (strcmp(event, "tool_started") == 0) {
         printf("\033[2m  · %s\033[0m\n", str_of(effect, "tool"));
@@ -339,7 +408,7 @@ static int send(shell *sh, helper_core *core, char *msg)
             fflush(sh->log);
             free(line);
         } else if (strcmp(kind, "show") == 0) {
-            show(e);
+            show(sh, e);
         } else if (strcmp(kind, "error") == 0) {
             fprintf(stderr, "helper: the core refused a message: %s\n", str_of(e, "reason"));
         }
@@ -401,5 +470,7 @@ int chat_main(helper_core *core, const char *models_dir, FILE *log, int think)
     printf("\n");
     model_free(sh.model);
     free(sh.q.items);
+    free(sh.streamed_reasoning.p);
+    free(sh.streamed_text.p);
     return ok ? 0 : 1;
 }
