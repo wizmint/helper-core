@@ -10,7 +10,8 @@
  *    "replies": [ ... ]}                                one per model_generate call, in order
  *
  * A reply: {"reasoning": ["piece", ...], "text": ["piece", ...], "tool_calls": [{"name": "...", "args": "{...}"}],
- * "error": "..." (the call fails), "interrupt_after": N (Ctrl-C after N pieces, as a user pressing it)}. Pieces are
+ * "error": "..." (the call fails), "interrupt_after": N (Ctrl-C after N pieces, as a user pressing it), "interrupts":
+ * 2 (press it twice there: the shell quits)}. Pieces are
  * shown through the progress callback one by one, as a real model streams them.
  *
  * Each call prints a line starting with "[fake]" with what the shell asked for: the turns and tools in the request,
@@ -121,7 +122,7 @@ void model_free(helper_model *m)
 
 /* Shows the pieces under `key` one by one; 0 when the user stopped the reply on the way. */
 static int stream(yyjson_val *reply, const char *key, int reasoning, size_t *shown, size_t interrupt_after,
-                  volatile sig_atomic_t *stop, generate_progress progress, void *ctx, int *tokens)
+                  int presses, volatile sig_atomic_t *stop, generate_progress progress, void *ctx, int *tokens)
 {
     size_t i, max;
     yyjson_val *piece;
@@ -130,8 +131,11 @@ static int stream(yyjson_val *reply, const char *key, int reasoning, size_t *sho
             return 0;
         const char *s = yyjson_get_str(piece);
         progress(ctx, reasoning ? s : "", reasoning ? "" : s, ++*tokens);
-        if (++*shown == interrupt_after)
-            raise(SIGINT);   /* through the shell's own handler, as a key press would */
+        if (++*shown == interrupt_after) {
+            fflush(stdout);
+            for (int press = 0; press < presses; press++)
+                raise(SIGINT);   /* through the shell's own handler, as a key press would */
+        }
     }
     return !*stop;
 }
@@ -183,9 +187,10 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         return GENERATE_FAILED;
     }
     size_t shown = 0, interrupt_after = (size_t)yyjson_get_uint(yyjson_obj_get(r, "interrupt_after"));
-    int tokens = 0;
-    if (!stream(r, "reasoning", think, &shown, interrupt_after, stop, progress, ctx, &tokens)
-        || !stream(r, "text", 0, &shown, interrupt_after, stop, progress, ctx, &tokens))
+    int tokens = 0, presses = yyjson_is_int(yyjson_obj_get(r, "interrupts"))
+                                  ? (int)yyjson_get_int(yyjson_obj_get(r, "interrupts")) : 1;
+    if (!stream(r, "reasoning", think, &shown, interrupt_after, presses, stop, progress, ctx, &tokens)
+        || !stream(r, "text", 0, &shown, interrupt_after, presses, stop, progress, ctx, &tokens))
         return GENERATE_STOPPED;
 
     yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);

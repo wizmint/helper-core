@@ -16,7 +16,6 @@
  */
 #include "chat_mode.h"
 
-#include <dirent.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -24,45 +23,32 @@
 #include <string.h>
 #include <time.h>
 
-#if defined(__APPLE__)
-#include <sys/sysctl.h>
-#elif defined(_WIN32)
-#include <windows.h>
-#endif
-#ifndef _WIN32
-#include <sys/ioctl.h>
-#include <termios.h>
-#include <unistd.h>
-#endif
 
 #include "helper_core.h"
 #include "markup.h"
 #include "model.h"
+#include "platform.h"
 #include "tools.h"
 #include "yyjson.h"
 
 static volatile sig_atomic_t interrupted, generating;
 
-/* The colors, as terminal escapes; all "" without color (use_colors). 256-color codes: 75 is a light sky blue, 242 a
- * dark grey that still reads on a black background. */
 /* Markdown emphasis (markup.h): in a reply, bold is also white; in reasoning everything keeps its grey, and the
  * shell resets the color after each piece. `code` is on a dark grey background in both. */
 static markup_style REPLY_STYLE = { "", "", "", "", "", "", "", "", false };
 static markup_style REASONING_STYLE = { "", "", "", "", "", "", "", "", true };
+
+/* The colors, as terminal escapes; all "" without color (use_colors). 256-color codes: 75 is a light sky blue, 242 a
+ * dark grey that still reads on a black background. */
 static const char *YOU = "", *COMMAND = "", *REASONING = "", *NOTE = "", *BOLD = "", *PLAIN = "";
-static volatile sig_atomic_t colored;   /* the terminal may be in a color now: put it back before quitting */
+static volatile sig_atomic_t colored;   /* colors are on: the terminal may be in one, put it back before quitting */
 
 static void use_colors(void)
 {
     const char *no = getenv("NO_COLOR"), *force = getenv("CLICOLOR_FORCE");   /* force: for the shell's tests */
     int forced = force != NULL && *force != '\0' && strcmp(force, "0") != 0;
-#ifndef _WIN32
-    if ((!isatty(STDOUT_FILENO) && !forced) || (no != NULL && *no != '\0'))
+    if ((!platform_stdout_is_terminal() && !forced) || (no != NULL && *no != '\0'))
         return;
-#else
-    if (no != NULL && *no != '\0')
-        return;
-#endif
     REPLY_STYLE = (markup_style){ "\033[1;97m", "\033[22;39m", "\033[3m", "\033[23m", "\033[4m", "\033[24m",
                                   "\033[48;5;236m", "\033[49m", false };
     REASONING_STYLE = (markup_style){ "\033[1m", "\033[22m", "\033[3m", "\033[23m", "\033[4m", "\033[24m",
@@ -73,26 +59,20 @@ static void use_colors(void)
     NOTE = "\033[2m";
     BOLD = "\033[1m";
     PLAIN = "\033[0m";
+    colored = 1;
 }
 
 /* While a reply is generated, the first Ctrl-C asks it to stop; any other Ctrl-C quits at once. Deciding here, with
  * no flag for the prompt to clear, leaves no moment in which a press is lost. The log is written line by line, so
  * nothing recorded is lost by quitting this way. */
-static void on_interrupt(int sig)
+static void on_interrupt(void)
 {
     if (!generating || interrupted) {
-#ifndef _WIN32
         if (colored)
-            (void)!write(STDOUT_FILENO, "\033[0m\n", 5);
-#endif
-        _Exit(130);
+            platform_write_now("\033[0m\n", 5);
+        platform_quit_now(130);
     }
     interrupted = 1;
-#ifdef _WIN32
-    signal(sig, on_interrupt);   /* Windows puts the default back after each signal */
-#else
-    (void)sig;
-#endif
 }
 
 /* A command: a line of one word starting with "/", or a quit word. */
@@ -140,51 +120,12 @@ static int is_quit(const char *line)
     return 0;
 }
 
-/* Drops what was typed in the terminal and not read yet. */
-static void drop_typed_ahead(void)
-{
-#ifndef _WIN32
-    if (isatty(STDIN_FILENO))
-        tcflush(STDIN_FILENO, TCIFLUSH);
-#endif
-}
-
-/* Ctrl-C goes to on_interrupt. */
-static void catch_interrupts(void)
-{
-#ifdef _WIN32
-    signal(SIGINT, on_interrupt);
-#else
-    struct sigaction sa;
-    memset(&sa, 0, sizeof sa);
-    sa.sa_handler = on_interrupt;
-    sigemptyset(&sa.sa_mask);
-    sigaction(SIGINT, &sa, NULL);
-#endif
-}
-
 static int64_t now_ms(void)
 {
     struct timespec ts;
     if (timespec_get(&ts, TIME_UTC) != TIME_UTC)
         return (int64_t)time(NULL) * 1000;
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-}
-
-static uint64_t ram_bytes(void)
-{
-#if defined(__APPLE__)
-    uint64_t bytes = 0;
-    size_t len = sizeof bytes;
-    return sysctlbyname("hw.memsize", &bytes, &len, NULL, 0) == 0 ? bytes : 0;
-#elif defined(_WIN32)
-    MEMORYSTATUSEX status;
-    status.dwLength = sizeof status;
-    return GlobalMemoryStatusEx(&status) ? (uint64_t)status.ullTotalPhys : 0;
-#else
-    long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGE_SIZE);
-    return pages > 0 && size > 0 ? (uint64_t)pages * (uint64_t)size : 0;
-#endif
 }
 
 /* ---- messages to the core, waiting their turn ---- */
@@ -388,25 +329,25 @@ static void probe(shell *sh, uint64_t id)
     yyjson_mut_val *root;
     yyjson_mut_doc *d = message("hardware_detected", &root);
     yyjson_mut_obj_add_uint(d, root, "re", id);
-    yyjson_mut_obj_add_uint(d, root, "ram", ram_bytes());
+    yyjson_mut_obj_add_uint(d, root, "ram", platform_ram());
     push(&sh->q, finish(d, root));
 
     d = message("inventory", &root);
     yyjson_mut_obj_add_uint(d, root, "re", id);
     yyjson_mut_val *models = yyjson_mut_arr(d);
-    DIR *dir = opendir(sh->models_dir);
-    struct dirent *entry;
-    while (dir != NULL && (entry = readdir(dir)) != NULL) {
-        size_t n = strlen(entry->d_name);
-        if (n <= 5 || strcmp(entry->d_name + n - 5, ".gguf") != 0)
+    platform_dir *dir = platform_dir_open(sh->models_dir);
+    const char *file;
+    while (dir != NULL && (file = platform_dir_next(dir)) != NULL) {
+        size_t n = strlen(file);
+        if (n <= 5 || strcmp(file + n - 5, ".gguf") != 0)
             continue;
         char path[4096];
-        snprintf(path, sizeof path, "%s/%s", sh->models_dir, entry->d_name);
+        snprintf(path, sizeof path, "%s/%s", sh->models_dir, file);
         model_info info;
         if (!model_inspect(path, &info))
             continue;
         yyjson_mut_val *m = yyjson_mut_obj(d);
-        yyjson_mut_obj_add_strncpy(d, m, "name", entry->d_name, n - 5);
+        yyjson_mut_obj_add_strncpy(d, m, "name", file, n - 5);
         yyjson_mut_obj_add_strcpy(d, m, "path", path);
         if (info.basename[0] != '\0') {
             yyjson_mut_val *ident = yyjson_mut_obj(d);
@@ -429,7 +370,7 @@ static void probe(shell *sh, uint64_t id)
         yyjson_mut_arr_add_val(models, m);
     }
     if (dir != NULL)
-        closedir(dir);
+        platform_dir_close(dir);
     else
         fprintf(stderr, "helper: cannot read the model folder %s\n", sh->models_dir);
     yyjson_mut_obj_add_val(d, root, "models", models);
@@ -710,16 +651,11 @@ static char *registry_message(const char *path)
 /* Shows the line just typed again in the command color, over the blue it was typed in. */
 static void repaint_command(const char *line)
 {
-#ifndef _WIN32
-    if (*COMMAND == '\0' || !isatty(STDIN_FILENO))
+    if (*COMMAND == '\0' || !platform_stdin_is_terminal())
         return;
-    struct winsize ws;
-    size_t cols = ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0 ? ws.ws_col : 80;
+    size_t cols = (size_t)platform_columns();
     size_t rows = (2 + strlen(line) + cols - 1) / cols;   /* the prompt is 2 columns wide */
     printf("\033[%zuA\r\033[J%s›%s %s%s%s\n", rows ? rows : 1, BOLD, PLAIN, COMMAND, line, PLAIN);
-#else
-    (void)line;
-#endif
 }
 
 static void help(void)
@@ -734,7 +670,7 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
 {
     use_colors();
     shell sh = { .models_dir = models_dir, .log = log, .think = think };
-    catch_interrupts();
+    platform_on_interrupt(on_interrupt);
     yyjson_mut_val *root;
     yyjson_mut_doc *d = message("start", &root);
     int ok = push(&sh.q, finish(d, root));
@@ -749,14 +685,12 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
     char line[8192];
     while (ok) {
         if (sh.stopped)
-            drop_typed_ahead();
+            platform_drop_typed_ahead();
         sh.stopped = 0;
         printf("\n%s›%s %s", BOLD, PLAIN, YOU);
         fflush(stdout);
-        colored = *YOU != '\0';
         char *got = fgets(line, sizeof line, stdin);
         printf("%s", PLAIN);
-        colored = 0;
         if (got == NULL)
             break;
         size_t n = strlen(line);

@@ -1,0 +1,2 @@
+{"bytes": 1000000, "ctx_max": 32768,
+ "replies": [{"text": ["A long ", "**reply** ", "that never ends"], "interrupt_after": 2, "interrupts": 2}]}

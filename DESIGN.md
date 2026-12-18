@@ -256,6 +256,12 @@ It has three modes:
 - **`replay`**: run a saved log through the core and print the effects, to check a change against recorded
   sessions (section 11) or debug a bad one.
 
+**One console program for every system.** Everything the shell needs from the operating system that differs
+between systems (listing a folder, the RAM, whether it talks to a terminal and how wide it is, Ctrl-C, the console's
+UTF-8 and colors on Windows) is behind `shell/platform.h`, with one file for POSIX systems and one for Windows; the
+rest of the shell has no system-specific code. A feature is written once and is on every system, and the same test
+sessions, byte for byte, check it on each in CI.
+
 **The shell is tested too, without a model.** `shell/fake_model.c` implements the same interface as the llama.cpp
 code (`shell/model.h`) from a script: a fake model file is JSON naming its replies, streamed in pieces, with tool
 calls, failures and a Ctrl-C at a chosen point. `make test` builds the real chat mode against it

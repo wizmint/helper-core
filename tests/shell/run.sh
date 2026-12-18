@@ -5,7 +5,7 @@
 #   input.txt      what the user types, line by line
 #   args           more arguments for `helper chat`, such as --think (optional)
 #   models/        fake model files (.gguf files holding JSON, see shell/fake_model.c), and side files
-#   expected.txt   what the chat printed: stdout, then stderr after a line "--- stderr"
+#   expected.txt   what the chat printed: stdout, then stderr after a line "--- stderr", then its exit status
 #
 # The registry is tests/shell/registry.json. Colors are on (CLICOLOR_FORCE), so the expected files hold the
 # terminal's escape codes. Each session's log must also replay through the core (`helper replay`).
@@ -25,8 +25,8 @@ for dir in tests/shell/*/; do
     [ -f "$dir/args" ] && args=$(cat "$dir/args")
     # shellcheck disable=SC2086
     CLICOLOR_FORCE=1 NO_COLOR= "$fake" chat --models "$dir/models" --registry tests/shell/registry.json \
-        --log "$tmp/$name.log" $args < "$dir/input.txt" > "$tmp/$name.out" 2> "$tmp/$name.err" || true
-    { cat "$tmp/$name.out"; echo "--- stderr"; cat "$tmp/$name.err"; } > "$tmp/$name.txt"
+        --log "$tmp/$name.log" $args < "$dir/input.txt" > "$tmp/$name.out" 2> "$tmp/$name.err" && code=0 || code=$?
+    { cat "$tmp/$name.out"; echo "--- stderr"; cat "$tmp/$name.err"; echo "--- exit $code"; } > "$tmp/$name.txt"
     if [ "$bless" = "--bless" ]; then
         cp "$tmp/$name.txt" "$dir/expected.txt"
     elif diff -u "$dir/expected.txt" "$tmp/$name.txt"; then

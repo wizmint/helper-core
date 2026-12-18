@@ -16,16 +16,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _WIN32
-#include <fcntl.h>
-#include <io.h>
-#endif
 
 #include "default_profile.h"
 #ifdef HELPER_CHAT
 #include "chat_mode.h"
 #endif
 #include "helper_core.h"
+#include "platform.h"
 #include "yyjson.h"
 
 static int usage(void)
@@ -138,9 +135,7 @@ static int show_effects(const char *result, int replaying, FILE *log)
 
 int main(int argc, char **argv)
 {
-#ifdef _WIN32
-    _setmode(_fileno(stdout), _O_BINARY);
-#endif
+    platform_setup();
     if (argc < 2)
         return usage();
     int replaying = strcmp(argv[1], "replay") == 0, chatting = 0, think = 0;

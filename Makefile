@@ -14,8 +14,10 @@ BUILD ?= build
 CFLAGS ?= -O2 -g
 SAN ?=
 EXE :=
+PLATFORM := posix
 ifeq ($(OS),Windows_NT)
 EXE := .exe
+PLATFORM := windows
 endif
 
 YYJSON_FLAGS := -DYYJSON_DISABLE_FILE=1 -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_DISABLE_UTILS=1 \
@@ -30,7 +32,7 @@ LIB := $(BUILD)/libhelpercore.a
 BIN := $(BUILD)/helper$(EXE)
 # The chat mode as it is, on a fake model (shell/fake_model.c) instead of llama.cpp: fast, and no model needed.
 FAKE := $(BUILD)/helper-fake$(EXE)
-SHELL_SRC := shell/cli.c shell/chat_mode.c shell/markup.c shell/tools.c shell/fake_model.c
+SHELL_SRC := shell/cli.c shell/chat_mode.c shell/markup.c shell/tools.c shell/fake_model.c shell/platform_$(PLATFORM).c
 
 all: $(LIB) $(BIN)
 
@@ -44,15 +46,19 @@ $(BUILD)/%.o: src/%.c src/*.h include/helper_core.h | $(BUILD)
 $(BUILD)/yyjson.o: vendor/yyjson/yyjson.c vendor/yyjson/yyjson.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 $(SAN) -c $< -o $@
 
-$(BUILD)/cli.o: shell/cli.c shell/default_profile.h include/helper_core.h | $(BUILD)
+$(BUILD)/cli.o: shell/cli.c shell/default_profile.h shell/platform.h include/helper_core.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(SAN) -c $< -o $@
 
 $(LIB): $(CORE_OBJS)
 	rm -f $@
 	ar rcs $@ $(CORE_OBJS)
 
-$(BIN): $(BUILD)/cli.o $(LIB)
-	$(CC) $(SAN) -o $@ $(BUILD)/cli.o $(LIB) -lm
+# What differs between operating systems, behind shell/platform.h.
+$(BUILD)/platform.o: shell/platform_$(PLATFORM).c shell/platform.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(SAN) -c $< -o $@
+
+$(BIN): $(BUILD)/cli.o $(BUILD)/platform.o $(LIB)
+	$(CC) $(SAN) -o $@ $(BUILD)/cli.o $(BUILD)/platform.o $(LIB) -lm
 
 test: $(BIN) $(FAKE)
 	sh tests/run.sh $(BIN)
@@ -72,7 +78,7 @@ fuzz:
 
 
 $(FAKE): $(SHELL_SRC) shell/*.h $(LIB)
-	$(CC) $(CPPFLAGS) -Ishell -DHELPER_CHAT $(CFLAGS) $(WARN) -Wno-missing-prototypes -D_DEFAULT_SOURCE $(SAN) \
+	$(CC) $(CPPFLAGS) -Ishell -DHELPER_CHAT $(CFLAGS) $(WARN) -Wno-missing-prototypes $(SAN) \
 		-o $@ $(SHELL_SRC) $(LIB) -lm
 
 shell-test: $(FAKE) $(BIN)

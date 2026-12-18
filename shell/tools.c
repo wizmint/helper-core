@@ -8,17 +8,17 @@
 #include <string.h>
 #include <time.h>
 
+#include "platform.h"
 #include "yyjson.h"
 
 static int clock_tool(char *out, size_t outlen)
 {
     time_t now = time(NULL);
     struct tm local;
-#ifdef _WIN32
-    localtime_s(&local, &now);
-#else
-    localtime_r(&now, &local);
-#endif
+    if (!platform_local_time(now, &local)) {
+        snprintf(out, outlen, "the local time is not known");
+        return 0;
+    }
     strftime(out, outlen, "%A %Y-%m-%d %H:%M (local time, UTC%z)", &local);
     return 1;
 }

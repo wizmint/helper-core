@@ -33,7 +33,14 @@ add_library(helpercore STATIC
 target_include_directories(helpercore PUBLIC ${ROOT}/include ${ROOT}/vendor/yyjson PRIVATE ${ROOT}/src)
 target_compile_definitions(helpercore PUBLIC ${YYJSON_FLAGS})
 
-add_executable(helper ${ROOT}/shell/cli.c ${ROOT}/shell/chat_mode.c ${ROOT}/shell/markup.c ${ROOT}/shell/tools.c ${ROOT}/shell/model.cpp)
+# What differs between operating systems, behind shell/platform.h.
+if(WIN32)
+    set(PLATFORM_SRC ${ROOT}/shell/platform_windows.c)
+else()
+    set(PLATFORM_SRC ${ROOT}/shell/platform_posix.c)
+endif()
+add_executable(helper ${ROOT}/shell/cli.c ${ROOT}/shell/chat_mode.c ${ROOT}/shell/markup.c ${ROOT}/shell/tools.c
+               ${PLATFORM_SRC} ${ROOT}/shell/model.cpp)
 target_compile_definitions(helper PRIVATE HELPER_CHAT)
 target_include_directories(helper PRIVATE ${ROOT}/shell)
 target_link_libraries(helper PRIVATE helpercore llama-common)   # llama.cpp brings libm
