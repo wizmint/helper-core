@@ -1,0 +1,13 @@
+Q1
+Q2
+Q3
+/memory
+/memory 0
+Q4
+/memory lots
+/memory auto
+Q5
+/forget
+Q6
+/remember
+Q7

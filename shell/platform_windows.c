@@ -130,6 +130,19 @@ void platform_dir_close(platform_dir *d)
     free(d);
 }
 
+bool platform_settings_path(char *out, size_t n)
+{
+    const char *appdata = getenv("APPDATA");
+    if (appdata == NULL || appdata[0] == '\0')
+        return false;
+    int len = snprintf(out, n, "%s\\helper", appdata);
+    if (len < 0 || (size_t)len + sizeof "\\settings.json" > n)
+        return false;
+    (void)CreateDirectoryA(out, NULL);
+    memcpy(out + len, "\\settings.json", sizeof "\\settings.json");
+    return true;
+}
+
 bool platform_local_time(time_t t, struct tm *out)
 {
     return localtime_s(out, &t) == 0;

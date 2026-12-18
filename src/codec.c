@@ -355,7 +355,25 @@ static const struct {
     { "feedback", MSG_FEEDBACK },
     { "registry", MSG_REGISTRY },
     { "end_run", MSG_END_RUN },
+    { "memory", MSG_MEMORY },
+    { "forget", MSG_FORGET },
+    { "remember", MSG_REMEMBER },
 };
+
+/* "exchanges": a count from 0, or "auto" for as many as fit. */
+static bool get_exchanges(reader *r, yyjson_val *obj, long *out)
+{
+    yyjson_val *v = yyjson_obj_get(obj, "exchanges");
+    if (yyjson_is_str(v) && strcmp(yyjson_get_str(v), "auto") == 0) {
+        *out = -1;
+        return true;
+    }
+    if (yyjson_is_uint(v) && yyjson_get_uint(v) <= 100000) {
+        *out = (long)yyjson_get_uint(v);
+        return true;
+    }
+    return fail(r, "exchanges");
+}
 
 static bool decode_fields(reader *r, yyjson_val *root, message *m)
 {
@@ -387,7 +405,11 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
             && get_parts(r, root, &m->content) && get_bool(r, root, "ok", true, &m->ok);
     case MSG_STOP:
     case MSG_END_RUN:
+    case MSG_FORGET:
+    case MSG_REMEMBER:
         return get_str(r, root, "run", true, &m->run);
+    case MSG_MEMORY:
+        return get_exchanges(r, root, &m->exchanges);
     case MSG_REGISTRY:
         return get_registry(r, root, m);
     case MSG_FEEDBACK:
@@ -603,7 +625,7 @@ static const char *const effect_names[] = {
 static const char *const show_names[] = {
     [SHOW_LOADING] = "loading",     [SHOW_READY] = "ready",   [SHOW_TEXT] = "text",
     [SHOW_TOOL_STARTED] = "tool_started", [SHOW_TOOL_DONE] = "tool_done",
-    [SHOW_STOPPED] = "stopped",     [SHOW_DONE] = "done",     [SHOW_ERROR] = "error",
+    [SHOW_STOPPED] = "stopped",     [SHOW_DONE] = "done",     [SHOW_ERROR] = "error",   [SHOW_NOTE] = "note",
 };
 
 static void write_show(yyjson_mut_doc *d, yyjson_mut_val *o, const effect *e)
@@ -626,6 +648,9 @@ static void write_show(yyjson_mut_doc *d, yyjson_mut_val *o, const effect *e)
         break;
     case SHOW_ERROR:
         add_str(d, o, "reason", e->text);
+        break;
+    case SHOW_NOTE:
+        add_str(d, o, "text", e->text);
         break;
     case SHOW_STOPPED:
     case SHOW_DONE:

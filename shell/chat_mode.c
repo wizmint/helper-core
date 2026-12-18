@@ -1,6 +1,6 @@
 /* The terminal shell's chat mode (DESIGN.md section 12): a conversation with a real model through the core.
  *
- *   helper chat [--config FILE] [--models DIR] [--registry FILE] [--log FILE] [--think]
+ *   helper chat [--config FILE] [--models DIR] [--registry FILE] [--settings FILE] [--log FILE] [--think]
  *
  * The shell does what the core's effects say and decides nothing: it reads the hardware and the model files, loads
  * the model the core picks, runs the model and the tools, and prints. With --log, the session is recorded and
@@ -85,18 +85,47 @@ static void on_interrupt(void)
     interrupted = 1;
 }
 
-/* A command: a line of one word starting with "/", or a quit word. */
+/* A command: a line starting with "/" and a word, maybe followed by one more (its argument), or a quit word. */
 static int is_command(const char *line)
 {
     while (*line == ' ' || *line == '\t')
         line++;
-    if (*line != '/')
+    if (*line != '/' || line[1] == '\0' || line[1] == ' ' || line[1] == '/')
         return 0;
+    for (int words = 0; *line; words++) {
+        if (words == 2)
+            return 0;
+        while (*line && *line != ' ' && *line != '\t')
+            line++;
+        while (*line == ' ' || *line == '\t')
+            line++;
+    }
+    return 1;
+}
+
+/* The command's argument: its second word, NUL-ended in place; "" for none. */
+static char *argument(char *line)
+{
+    while (*line == ' ' || *line == '\t')
+        line++;
     while (*line && *line != ' ' && *line != '\t')
         line++;
     while (*line == ' ' || *line == '\t')
         line++;
-    return *line == '\0';
+    char *end = line;
+    while (*end && *end != ' ' && *end != '\t')
+        end++;
+    *end = '\0';
+    return line;
+}
+
+/* Whether a command line names `word`, with or without an argument. */
+static int names(const char *line, const char *word)
+{
+    while (*line == ' ' || *line == '\t')
+        line++;
+    size_t n = strlen(word);
+    return strncmp(line, word, n) == 0 && (line[n] == '\0' || line[n] == ' ' || line[n] == '\t');
 }
 
 static int is_word(const char *line, const char *word)
@@ -245,7 +274,9 @@ typedef struct {
     queue q;
     FILE *log;
     const char *models_dir;
+    const char *settings_path;
     int think;
+    long memory;    /* the memory setting the core has: past exchanges sent, -1 for as many as fit */
     helper_model *model;
     char model_name[256];
     /* What the model call under way has already put on the screen, so the finished reply is not shown twice. */
@@ -567,6 +598,8 @@ static void show(shell *sh, yyjson_val *effect)
         printf("%s(stopped)%s\n", NOTE, PLAIN);
     } else if (strcmp(event, "error") == 0) {
         printf("! %s\n", str_of(effect, "reason"));
+    } else if (strcmp(event, "note") == 0) {
+        printf("%s%s%s\n", NOTE, str_of(effect, "text"), PLAIN);
     }
 }
 
@@ -625,14 +658,13 @@ static int drain(shell *sh, helper_core *core)
     return 1;
 }
 
-/* The app's model registry as a message for the core: the file with "kind" and "now" added; NULL without one. */
-static char *registry_message(const char *path)
+/* A JSON file, to change; NULL when it is missing (and *missing is set) or unreadable. */
+static yyjson_mut_doc *read_json(const char *path, int *missing)
 {
     FILE *f = fopen(path, "rb");
-    if (f == NULL) {
-        fprintf(stderr, "%sno model registry at %s: only what model files say about themselves%s\n", NOTE, path, PLAIN);
+    *missing = f == NULL;
+    if (f == NULL)
         return NULL;
-    }
     size_t cap = 1 << 16, n = 0;
     char *text = malloc(cap);
     while (text != NULL && (n += fread(text + n, 1, cap - n, f)) == cap) {
@@ -646,6 +678,18 @@ static char *registry_message(const char *path)
     free(text);
     yyjson_mut_doc *d = doc != NULL ? yyjson_doc_mut_copy(doc, NULL) : NULL;
     yyjson_doc_free(doc);
+    return d;
+}
+
+/* The app's model registry as a message for the core: the file with "kind" and "now" added; NULL without one. */
+static char *registry_message(const char *path)
+{
+    int missing;
+    yyjson_mut_doc *d = read_json(path, &missing);
+    if (missing) {
+        fprintf(stderr, "%sno model registry at %s: only what model files say about themselves%s\n", NOTE, path, PLAIN);
+        return NULL;
+    }
     yyjson_mut_val *root = d != NULL ? yyjson_mut_doc_get_root(d) : NULL;
     if (root == NULL || !yyjson_mut_is_obj(root)) {
         fprintf(stderr, "helper: the model registry %s is not a JSON object; it is not used\n", path);
@@ -668,18 +712,124 @@ static void repaint_command(const char *line)
     printf("\033[%zuA\r\033[J%s›%s %s%s%s\n", rows ? rows : 1, BOLD, PLAIN, COMMAND, line, PLAIN);
 }
 
+/* ---- what the model remembers: /memory, /forget, /remember ---- */
+
+/* The settings file's memory setting: a count from 0, or -1 for "auto" (also when there is none). */
+static long saved_memory(const char *path)
+{
+    int missing;
+    yyjson_mut_doc *d = path != NULL ? read_json(path, &missing) : NULL;
+    yyjson_mut_val *v = d != NULL ? yyjson_mut_obj_get(yyjson_mut_doc_get_root(d), "memory") : NULL;
+    long memory = yyjson_mut_is_uint(v) && yyjson_mut_get_uint(v) <= 100000 ? (long)yyjson_mut_get_uint(v) : -1;
+    yyjson_mut_doc_free(d);
+    return memory;
+}
+
+/* Writes the memory setting, keeping the file's other settings. */
+static int save_memory(const char *path, long memory)
+{
+    int missing;
+    yyjson_mut_doc *d = read_json(path, &missing);
+    yyjson_mut_val *root = d != NULL ? yyjson_mut_doc_get_root(d) : NULL;
+    if (root == NULL || !yyjson_mut_is_obj(root)) {
+        yyjson_mut_doc_free(d);
+        d = yyjson_mut_doc_new(NULL);
+        root = d != NULL ? yyjson_mut_obj(d) : NULL;
+        if (root == NULL) {
+            yyjson_mut_doc_free(d);
+            return 0;
+        }
+        yyjson_mut_doc_set_root(d, root);
+    }
+    yyjson_mut_obj_remove_key(root, "memory");
+    if (memory < 0)
+        yyjson_mut_obj_add_str(d, root, "memory", "auto");
+    else
+        yyjson_mut_obj_add_uint(d, root, "memory", (uint64_t)memory);
+    size_t n;
+    char *text = yyjson_mut_write(d, YYJSON_WRITE_PRETTY, &n);
+    yyjson_mut_doc_free(d);
+    FILE *f = text != NULL ? fopen(path, "wb") : NULL;
+    int ok = f != NULL && fwrite(text, 1, n, f) == n && fputc('\n', f) != EOF;
+    if (f != NULL && fclose(f) != 0)
+        ok = 0;
+    free(text);
+    return ok;
+}
+
+static char *memory_message(long memory)
+{
+    yyjson_mut_val *root;
+    yyjson_mut_doc *d = message("memory", &root);
+    if (memory < 0)
+        yyjson_mut_obj_add_str(d, root, "exchanges", "auto");
+    else
+        yyjson_mut_obj_add_uint(d, root, "exchanges", (uint64_t)memory);
+    return finish(d, root);
+}
+
+/* "/memory" shows the setting; "/memory N" and "/memory auto" change it, for now and later sessions. */
+static int memory_command(shell *sh, helper_core *core, char *line)
+{
+    const char *arg = argument(line);
+    if (arg[0] == '\0') {
+        if (sh->memory < 0)
+            printf("%sthe model gets as much of the conversation as fits.%s", NOTE, PLAIN);
+        else if (sh->memory == 0)
+            printf("%sthe model gets only your new message.%s", NOTE, PLAIN);
+        else if (sh->memory == 1)
+            printf("%sthe model gets your new message and the last exchange.%s", NOTE, PLAIN);
+        else
+            printf("%sthe model gets your new message and the last %ld exchanges.%s", NOTE, sh->memory, PLAIN);
+        printf(" %s/memory N%s%s or %s/memory auto%s%s changes it.%s\n", COMMAND, PLAIN, NOTE, COMMAND, PLAIN, NOTE,
+               PLAIN);
+        return 1;
+    }
+    long memory = -1;
+    if (strcmp(arg, "auto") != 0) {
+        char *end;
+        memory = strtol(arg, &end, 10);
+        if (*end != '\0' || arg[0] < '0' || arg[0] > '9' || memory > 100000) {
+            printf("%s%s/memory%s%s takes a number of exchanges, 0 or more, or %sauto%s\n", NOTE, COMMAND, PLAIN, NOTE,
+                   COMMAND, PLAIN);
+            return 1;
+        }
+    }
+    sh->memory = memory;
+    if (sh->settings_path != NULL && !save_memory(sh->settings_path, memory))
+        printf("%scould not save this setting in %s: it holds until you quit%s\n", NOTE, sh->settings_path, PLAIN);
+    return push(&sh->q, memory_message(memory)) && drain(sh, core);
+}
+
+/* "/forget" and "/remember": for the conversation, which is the run "main". */
+static int run_command(shell *sh, helper_core *core, const char *kind)
+{
+    yyjson_mut_val *root;
+    yyjson_mut_doc *d = message(kind, &root);
+    yyjson_mut_obj_add_str(d, root, "run", "main");
+    return push(&sh->q, finish(d, root)) && drain(sh, core);
+}
+
 static void help(void)
 {
     printf("%s/help%s          this list\n", COMMAND, PLAIN);
+    printf("%s/memory N%s      send the model only your new message and the last N exchanges (a question and\n"
+           "               its answer); %s/memory 0%s: only the new message; %s/memory auto%s: as much as fits.\n"
+           "               Kept for later sessions. %s/memory%s alone shows it\n", COMMAND, PLAIN, COMMAND, PLAIN,
+           COMMAND, PLAIN, COMMAND, PLAIN);
+    printf("%s/forget%s        the model forgets the conversation so far\n", COMMAND, PLAIN);
+    printf("%s/remember%s      it remembers it again, as much as fits\n", COMMAND, PLAIN);
     printf("%s/quit%s          quit; so do %s/exit%s, %squit%s, %sexit%s, an empty line and Ctrl-D\n", COMMAND, PLAIN,
            COMMAND, PLAIN, COMMAND, PLAIN, COMMAND, PLAIN);
     printf("%sCtrl-C%s         stop a reply; a second one quits\n", COMMAND, PLAIN);
 }
 
-int chat_main(helper_core *core, const char *models_dir, const char *registry_path, FILE *log, int think)
+int chat_main(helper_core *core, const char *models_dir, const char *registry_path, const char *settings_path,
+              FILE *log, int think)
 {
     use_colors();
-    shell sh = { .models_dir = models_dir, .log = log, .think = think };
+    shell sh = { .models_dir = models_dir, .settings_path = settings_path, .log = log, .think = think,
+                 .memory = saved_memory(settings_path) };
     platform_on_interrupt(on_interrupt);
     yyjson_mut_val *root;
     yyjson_mut_doc *d = message("start", &root);
@@ -687,6 +837,8 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
     char *registry = registry_message(registry_path);
     if (ok && registry != NULL)
         ok = push(&sh.q, registry);
+    if (ok && sh.memory >= 0)
+        ok = push(&sh.q, memory_message(sh.memory));
     ok = ok && drain(&sh, core);
     if (ok && sh.model == NULL) {
         fprintf(stderr, "helper: no model could be loaded from %s\n", models_dir);
@@ -715,6 +867,12 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
         if (is_command(line)) {
             if (is_word(line, "/help"))
                 help();
+            else if (names(line, "/memory"))
+                ok = memory_command(&sh, core, line);
+            else if (is_word(line, "/forget"))
+                ok = run_command(&sh, core, "forget");
+            else if (is_word(line, "/remember"))
+                ok = run_command(&sh, core, "remember");
             else
                 printf("%sno such command; %s/help%s%s lists them%s\n", NOTE, COMMAND, PLAIN, NOTE, PLAIN);
             continue;

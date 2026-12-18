@@ -1,0 +1,46 @@
+[2mthe model now gets your new message and the last exchange[0m
+[2mloading fake…[0m
+[2mready: fake. Ctrl-C stops a reply; [33m/help[0m[2m lists the commands.[0m
+
+[1m›[0m [38;5;75m[0m[fake] call: 1 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
+A1
+
+[1m›[0m [38;5;75m[0m[fake] call: 3 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
+A2
+
+[1m›[0m [38;5;75m[0m[fake] call: 3 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
+A3
+
+[1m›[0m [38;5;75m[0m[2mthe model gets your new message and the last exchange.[0m [33m/memory N[0m[2m or [33m/memory auto[0m[2m changes it.[0m
+
+[1m›[0m [38;5;75m[0m[2mthe model now gets only your new message[0m
+
+[1m›[0m [38;5;75m[0m[fake] call: 1 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
+A4
+
+[1m›[0m [38;5;75m[0m[2m[33m/memory[0m[2m takes a number of exchanges, 0 or more, or [33mauto[0m
+
+[1m›[0m [38;5;75m[0m[2mthe model now gets as much of the conversation as fits[0m
+
+[1m›[0m [38;5;75m[0m[fake] call: 9 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
+A5
+
+[1m›[0m [38;5;75m[0m[2mthe model has forgotten the conversation so far[0m
+
+[1m›[0m [38;5;75m[0m[fake] call: 1 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
+A6
+
+[1m›[0m [38;5;75m[0m[2mthe model remembers the conversation again, as much of it as fits[0m
+
+[1m›[0m [38;5;75m[0m[fake] call: 13 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
+A7
+
+[1m›[0m [38;5;75m[0m
+--- stderr
+--- exit 0
+--- settings after:
+{
+    "kept": "other settings stay",
+    "memory": "auto"
+}
+

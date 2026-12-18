@@ -1,6 +1,6 @@
 /* The terminal shell (DESIGN.md section 12). Built with `make chat`, it also has the chat mode (chat_mode.c):
  *
- *   helper chat [--config FILE] [--models DIR] [--registry FILE] [--log FILE] [--think]
+ *   helper chat [--config FILE] [--models DIR] [--registry FILE] [--settings FILE] [--log FILE] [--think]
  *
  * The modes that need no model:
  *
@@ -29,7 +29,8 @@ static int usage(void)
 {
     fputs(
 #ifdef HELPER_CHAT
-          "usage: helper chat [--config FILE] [--models DIR] [--registry FILE] [--log FILE] [--think]\n"
+          "usage: helper chat [--config FILE] [--models DIR] [--registry FILE] [--settings FILE] [--log FILE]\n"
+          "                   [--think]\n"
           "       helper drive [--config FILE] [--log FILE] [--compact]\n"
 #else
           "usage: helper drive [--config FILE] [--log FILE] [--compact]\n"
@@ -145,7 +146,7 @@ int main(int argc, char **argv)
     if (!replaying && !chatting && strcmp(argv[1], "drive") != 0)
         return usage();
     const char *config_path = NULL, *log_path = NULL, *replay_path = NULL, *models_dir = "models";
-    const char *registry_path = NULL;
+    const char *registry_path = NULL, *settings_path = NULL;
     int compact = 0;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--config") == 0 && i + 1 < argc)
@@ -154,6 +155,8 @@ int main(int argc, char **argv)
             models_dir = argv[++i];
         else if (chatting && strcmp(argv[i], "--registry") == 0 && i + 1 < argc)
             registry_path = argv[++i];
+        else if (chatting && strcmp(argv[i], "--settings") == 0 && i + 1 < argc)
+            settings_path = argv[++i];
         else if (chatting && strcmp(argv[i], "--think") == 0)
             think = 1;
         else if (strcmp(argv[i], "--compact") == 0)
@@ -202,7 +205,10 @@ int main(int argc, char **argv)
             snprintf(beside, sizeof beside, "%.*s/../registry/models.json", dir, slash != NULL ? argv[0] : ".");
             registry_path = beside;
         }
-        int status = chat_main(core, models_dir, registry_path, log, think);
+        char settings[4096];
+        if (settings_path == NULL && platform_settings_path(settings, sizeof settings))
+            settings_path = settings;
+        int status = chat_main(core, models_dir, registry_path, settings_path, log, think);
         if (log != NULL)
             fclose(log);
         helper_core_free(core);
@@ -212,6 +218,7 @@ int main(int argc, char **argv)
     (void)think;
     (void)models_dir;
     (void)registry_path;
+    (void)settings_path;
     int ok = 1;
     char *line = NULL;
     size_t cap = 0;

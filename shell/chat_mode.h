@@ -6,6 +6,8 @@
 
 #include "helper_core.h"
 
-int chat_main(helper_core *core, const char *models_dir, const char *registry_path, FILE *log, int think);
+/* settings_path: the user's settings file, read at the start and written when a setting changes; NULL for none. */
+int chat_main(helper_core *core, const char *models_dir, const char *registry_path, const char *settings_path,
+              FILE *log, int think);
 
 #endif

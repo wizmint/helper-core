@@ -72,6 +72,7 @@ static model_identity copy_identity(copier *c, model_identity id)
 static void copy_turns(copier *c, const run *in, run *out)
 {
     out->first = out->last = NULL;
+    out->forgotten = NULL;   /* a mark older than what is kept hides nothing any more */
     turn *newer = NULL;
     for (const turn *t = in->last; t != NULL; t = t->prev) {
         turn *nt = alloc(c, 1, sizeof *nt);
@@ -80,6 +81,8 @@ static void copy_turns(copier *c, const run *in, run *out)
         *nt = (turn){ .prev = NULL, .kind = t->kind, .content = copy_parts(c, t->content),
                       .calls = copy_calls(c, t->calls), .call_id = text(c, t->call_id), .model = text(c, t->model),
                       .adapter = text(c, t->adapter), .tokens = t->tokens };
+        if (t == in->forgotten)
+            out->forgotten = nt;
         if (newer != NULL)
             newer->prev = nt;
         else

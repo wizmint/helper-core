@@ -1,0 +1,122 @@
+# What the model remembers: memory N sends the new message and the last N exchanges, 0 only the new message,
+# auto as much as fits. forget hides the conversation so far, keeping it; remember brings it back.
+< {"v":1,"kind":"start","now":1000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"start","now":1000}}
+> {"v":1,"kind":"probe_hardware","id":1}
+< {"v":1,"kind":"hardware_detected","re":1,"ram":17179869184,"now":1001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"hardware_detected","re":1,"ram":17179869184,"now":1001}}
+< {"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"m","path":"m.gguf","bytes":1000000000,"ctx_max":32768}]}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"m","path":"m.gguf","bytes":1000000000,"ctx_max":32768}]}}
+> {"v":1,"kind":"load_model","id":2,"model":{"name":"m","path":"m.gguf","context":8192,"slots":1}}
+> {"v":1,"kind":"show","event":"loading","model":"m"}
+< {"v":1,"kind":"model_loaded","re":2,"now":1003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_loaded","re":2,"now":1003}}
+> {"v":1,"kind":"show","event":"ready","model":"m"}
+# Nothing to forget before the first message.
+< {"v":1,"kind":"forget","run":"main","now":1500}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"forget","run":"main","now":1500}}
+> {"v":1,"kind":"show","run":"main","event":"note","text":"there is nothing to forget yet"}
+< {"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q1"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q1"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":3,"run":"main","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Q1"}]}]}}
+< {"v":1,"kind":"model_replied","run":"main","re":3,"parts":[{"type":"text","text":"A1"}],"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"main","re":3,"parts":[{"type":"text","text":"A1"}],"now":2003}}
+> {"v":1,"kind":"show","run":"main","event":"text","parts":[{"type":"text","text":"A1"}]}
+> {"v":1,"kind":"show","run":"main","event":"done"}
+< {"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q2"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q2"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":4,"run":"main","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Q1"}]},{"role":"assistant","parts":[{"type":"text","text":"A1"}]},{"role":"user","parts":[{"type":"text","text":"Q2"}]}]}}
+< {"v":1,"kind":"model_replied","run":"main","re":4,"tool_calls":[{"id":"c1","name":"clock","args":{}}],"now":2001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"main","re":4,"tool_calls":[{"id":"c1","name":"clock","args":{}}],"now":2001}}
+> {"v":1,"kind":"run_tool","id":5,"run":"main","call":{"id":"c1","name":"clock","args":{}}}
+> {"v":1,"kind":"show","run":"main","event":"tool_started","tool":"clock"}
+< {"v":1,"kind":"tool_finished","run":"main","re":5,"ok":true,"parts":[{"type":"text","text":"12:00"}],"now":2002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"tool_finished","run":"main","re":5,"ok":true,"parts":[{"type":"text","text":"12:00"}],"now":2002}}
+> {"v":1,"kind":"show","run":"main","event":"tool_done","tool":"clock","ok":true}
+> {"v":1,"kind":"call_model","id":6,"run":"main","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Q1"}]},{"role":"assistant","parts":[{"type":"text","text":"A1"}]},{"role":"user","parts":[{"type":"text","text":"Q2"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"c1","name":"clock","args":{}}]},{"role":"tool","call":"c1","parts":[{"type":"text","text":"12:00"}]}]}}
+< {"v":1,"kind":"model_replied","run":"main","re":6,"parts":[{"type":"text","text":"A2"}],"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"main","re":6,"parts":[{"type":"text","text":"A2"}],"now":2003}}
+> {"v":1,"kind":"show","run":"main","event":"text","parts":[{"type":"text","text":"A2"}]}
+> {"v":1,"kind":"show","run":"main","event":"done"}
+< {"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q3"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q3"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":7,"run":"main","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Q1"}]},{"role":"assistant","parts":[{"type":"text","text":"A1"}]},{"role":"user","parts":[{"type":"text","text":"Q2"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"c1","name":"clock","args":{}}]},{"role":"tool","call":"c1","parts":[{"type":"text","text":"12:00"}]},{"role":"assistant","parts":[{"type":"text","text":"A2"}]},{"role":"user","parts":[{"type":"text","text":"Q3"}]}]}}
+< {"v":1,"kind":"model_replied","run":"main","re":7,"parts":[{"type":"text","text":"A3"}],"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"main","re":7,"parts":[{"type":"text","text":"A3"}],"now":2003}}
+> {"v":1,"kind":"show","run":"main","event":"text","parts":[{"type":"text","text":"A3"}]}
+> {"v":1,"kind":"show","run":"main","event":"done"}
+# memory 1: the next request has Q3/A3 and Q4.
+< {"v":1,"kind":"memory","exchanges":1,"now":3000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"memory","exchanges":1,"now":3000}}
+> {"v":1,"kind":"show","event":"note","text":"the model now gets your new message and the last exchange"}
+< {"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q4"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q4"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":8,"run":"main","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Q3"}]},{"role":"assistant","parts":[{"type":"text","text":"A3"}]},{"role":"user","parts":[{"type":"text","text":"Q4"}]}]}}
+< {"v":1,"kind":"model_replied","run":"main","re":8,"parts":[{"type":"text","text":"A4"}],"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"main","re":8,"parts":[{"type":"text","text":"A4"}],"now":2003}}
+> {"v":1,"kind":"show","run":"main","event":"text","parts":[{"type":"text","text":"A4"}]}
+> {"v":1,"kind":"show","run":"main","event":"done"}
+# memory 0: only Q5.
+< {"v":1,"kind":"memory","exchanges":0,"now":3001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"memory","exchanges":0,"now":3001}}
+> {"v":1,"kind":"show","event":"note","text":"the model now gets only your new message"}
+< {"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q5"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q5"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":9,"run":"main","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Q5"}]}]}}
+< {"v":1,"kind":"model_replied","run":"main","re":9,"parts":[{"type":"text","text":"A5"}],"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"main","re":9,"parts":[{"type":"text","text":"A5"}],"now":2003}}
+> {"v":1,"kind":"show","run":"main","event":"text","parts":[{"type":"text","text":"A5"}]}
+> {"v":1,"kind":"show","run":"main","event":"done"}
+# auto: everything from Q1, with the tool call and result kept together.
+< {"v":1,"kind":"memory","exchanges":"auto","now":3002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"memory","exchanges":"auto","now":3002}}
+> {"v":1,"kind":"show","event":"note","text":"the model now gets as much of the conversation as fits"}
+< {"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q6"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q6"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":10,"run":"main","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Q1"}]},{"role":"assistant","parts":[{"type":"text","text":"A1"}]},{"role":"user","parts":[{"type":"text","text":"Q2"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"c1","name":"clock","args":{}}]},{"role":"tool","call":"c1","parts":[{"type":"text","text":"12:00"}]},{"role":"assistant","parts":[{"type":"text","text":"A2"}]},{"role":"user","parts":[{"type":"text","text":"Q3"}]},{"role":"assistant","parts":[{"type":"text","text":"A3"}]},{"role":"user","parts":[{"type":"text","text":"Q4"}]},{"role":"assistant","parts":[{"type":"text","text":"A4"}]},{"role":"user","parts":[{"type":"text","text":"Q5"}]},{"role":"assistant","parts":[{"type":"text","text":"A5"}]},{"role":"user","parts":[{"type":"text","text":"Q6"}]}]}}
+< {"v":1,"kind":"model_replied","run":"main","re":10,"parts":[{"type":"text","text":"A6"}],"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"main","re":10,"parts":[{"type":"text","text":"A6"}],"now":2003}}
+> {"v":1,"kind":"show","run":"main","event":"text","parts":[{"type":"text","text":"A6"}]}
+> {"v":1,"kind":"show","run":"main","event":"done"}
+# forget: only Q7. Then remember: everything again.
+< {"v":1,"kind":"forget","run":"main","now":3003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"forget","run":"main","now":3003}}
+> {"v":1,"kind":"show","run":"main","event":"note","text":"the model has forgotten the conversation so far"}
+< {"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q7"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q7"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":11,"run":"main","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Q7"}]}]}}
+< {"v":1,"kind":"model_replied","run":"main","re":11,"parts":[{"type":"text","text":"A7"}],"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"main","re":11,"parts":[{"type":"text","text":"A7"}],"now":2003}}
+> {"v":1,"kind":"show","run":"main","event":"text","parts":[{"type":"text","text":"A7"}]}
+> {"v":1,"kind":"show","run":"main","event":"done"}
+< {"v":1,"kind":"remember","run":"main","now":3004}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"remember","run":"main","now":3004}}
+> {"v":1,"kind":"show","run":"main","event":"note","text":"the model remembers the conversation again, as much of it as fits"}
+< {"v":1,"kind":"remember","run":"main","now":3005}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"remember","run":"main","now":3005}}
+> {"v":1,"kind":"show","run":"main","event":"note","text":"nothing was forgotten"}
+< {"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q8"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q8"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":12,"run":"main","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Q1"}]},{"role":"assistant","parts":[{"type":"text","text":"A1"}]},{"role":"user","parts":[{"type":"text","text":"Q2"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"c1","name":"clock","args":{}}]},{"role":"tool","call":"c1","parts":[{"type":"text","text":"12:00"}]},{"role":"assistant","parts":[{"type":"text","text":"A2"}]},{"role":"user","parts":[{"type":"text","text":"Q3"}]},{"role":"assistant","parts":[{"type":"text","text":"A3"}]},{"role":"user","parts":[{"type":"text","text":"Q4"}]},{"role":"assistant","parts":[{"type":"text","text":"A4"}]},{"role":"user","parts":[{"type":"text","text":"Q5"}]},{"role":"assistant","parts":[{"type":"text","text":"A5"}]},{"role":"user","parts":[{"type":"text","text":"Q6"}]},{"role":"assistant","parts":[{"type":"text","text":"A6"}]},{"role":"user","parts":[{"type":"text","text":"Q7"}]},{"role":"assistant","parts":[{"type":"text","text":"A7"}]},{"role":"user","parts":[{"type":"text","text":"Q8"}]}]}}
+< {"v":1,"kind":"model_replied","run":"main","re":12,"parts":[{"type":"text","text":"A8"}],"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"main","re":12,"parts":[{"type":"text","text":"A8"}],"now":2003}}
+> {"v":1,"kind":"show","run":"main","event":"text","parts":[{"type":"text","text":"A8"}]}
+> {"v":1,"kind":"show","run":"main","event":"done"}
+# forget while a turn is running keeps its question: the tool round's request has Q9, its call and result.
+< {"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q9"}],"now":4000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q9"}],"now":4000}}
+> {"v":1,"kind":"call_model","id":13,"run":"main","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Q1"}]},{"role":"assistant","parts":[{"type":"text","text":"A1"}]},{"role":"user","parts":[{"type":"text","text":"Q2"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"c1","name":"clock","args":{}}]},{"role":"tool","call":"c1","parts":[{"type":"text","text":"12:00"}]},{"role":"assistant","parts":[{"type":"text","text":"A2"}]},{"role":"user","parts":[{"type":"text","text":"Q3"}]},{"role":"assistant","parts":[{"type":"text","text":"A3"}]},{"role":"user","parts":[{"type":"text","text":"Q4"}]},{"role":"assistant","parts":[{"type":"text","text":"A4"}]},{"role":"user","parts":[{"type":"text","text":"Q5"}]},{"role":"assistant","parts":[{"type":"text","text":"A5"}]},{"role":"user","parts":[{"type":"text","text":"Q6"}]},{"role":"assistant","parts":[{"type":"text","text":"A6"}]},{"role":"user","parts":[{"type":"text","text":"Q7"}]},{"role":"assistant","parts":[{"type":"text","text":"A7"}]},{"role":"user","parts":[{"type":"text","text":"Q8"}]},{"role":"assistant","parts":[{"type":"text","text":"A8"}]},{"role":"user","parts":[{"type":"text","text":"Q9"}]}]}}
+< {"v":1,"kind":"model_replied","run":"main","re":13,"tool_calls":[{"id":"c9","name":"clock","args":{}}],"now":4001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"main","re":13,"tool_calls":[{"id":"c9","name":"clock","args":{}}],"now":4001}}
+> {"v":1,"kind":"run_tool","id":14,"run":"main","call":{"id":"c9","name":"clock","args":{}}}
+> {"v":1,"kind":"show","run":"main","event":"tool_started","tool":"clock"}
+< {"v":1,"kind":"forget","run":"main","now":4002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"forget","run":"main","now":4002}}
+> {"v":1,"kind":"show","run":"main","event":"note","text":"the model has forgotten the conversation so far"}
+< {"v":1,"kind":"tool_finished","run":"main","re":14,"ok":true,"parts":[{"type":"text","text":"13:00"}],"now":4003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"tool_finished","run":"main","re":14,"ok":true,"parts":[{"type":"text","text":"13:00"}],"now":4003}}
+> {"v":1,"kind":"show","run":"main","event":"tool_done","tool":"clock","ok":true}
+> {"v":1,"kind":"call_model","id":15,"run":"main","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Q9"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"c9","name":"clock","args":{}}]},{"role":"tool","call":"c9","parts":[{"type":"text","text":"13:00"}]}]}}
+# A bad setting is refused.
+< {"v":1,"kind":"memory","exchanges":-3,"now":5000}
+> {"v":1,"kind":"error","reason":"the message has a missing or wrong field: exchanges"}

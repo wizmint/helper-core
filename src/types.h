@@ -136,6 +136,8 @@ typedef struct {
     const tool_spec *tools;  /* the run's own tool set, which may change while it runs (rule 13) */
     size_t ntools;
     bool think;            /* the user asked for reasoning in this turn */
+    const turn *forgotten; /* the newest turn the user asked the model to forget; NULL for none. The turns stay,
+                              so remembering brings them back */
 } run;
 
 /* ---- models ---- */
@@ -206,6 +208,7 @@ typedef struct {
     run runs[CORE_MAX_RUNS];
     size_t nruns;
     profile profile;
+    long memory;            /* past exchanges sent with each new message; -1 for as many as fit (rule 10) */
 } core_state;
 
 /* ---- messages (shell to core) ---- */
@@ -223,6 +226,9 @@ typedef enum {
     MSG_FEEDBACK,
     MSG_REGISTRY,
     MSG_END_RUN,
+    MSG_MEMORY,
+    MSG_FORGET,
+    MSG_REMEMBER,
 } message_kind;
 
 typedef struct {
@@ -236,6 +242,7 @@ typedef struct {
     long tokens;          /* -1 when not given */
     bool ok;
     bool think;           /* user_said: the user asks the model to reason */
+    long exchanges;       /* memory: past exchanges to send; -1 for as many as fit */
     str model;
     str adapter;
     str reason;
@@ -269,6 +276,7 @@ typedef enum {
     SHOW_STOPPED,
     SHOW_DONE,
     SHOW_ERROR,
+    SHOW_NOTE,      /* the core telling the user what changed, such as what the model remembers */
 } show_event;
 
 typedef struct {

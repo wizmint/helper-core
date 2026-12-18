@@ -4,6 +4,8 @@
 #
 #   input.txt      what the user types, line by line
 #   args           more arguments for `helper chat`, such as --think (optional)
+#   settings.json  the user's settings at the start (optional); "settings after:" in expected.txt shows them at
+#                  the end, when the session left a file
 #   models/        fake model files (.gguf files holding JSON, see shell/fake_model.c), and side files
 #   expected.txt   what the chat printed: stdout, then stderr after a line "--- stderr", then its exit status
 #
@@ -24,9 +26,13 @@ for dir in tests/shell/*/; do
     args=""
     [ -f "$dir/args" ] && args=$(cat "$dir/args")
     # shellcheck disable=SC2086
+    rm -f "$tmp/settings.json"
+    [ -f "$dir/settings.json" ] && cp "$dir/settings.json" "$tmp/settings.json"
     CLICOLOR_FORCE=1 NO_COLOR= "$fake" chat --models "$dir/models" --registry tests/shell/registry.json \
-        --log "$tmp/$name.log" $args < "$dir/input.txt" > "$tmp/$name.out" 2> "$tmp/$name.err" && code=0 || code=$?
-    { cat "$tmp/$name.out"; echo "--- stderr"; cat "$tmp/$name.err"; echo "--- exit $code"; } > "$tmp/$name.txt"
+        --settings "$tmp/settings.json" --log "$tmp/$name.log" $args < "$dir/input.txt" > "$tmp/$name.out" 2> "$tmp/$name.err" && code=0 || code=$?
+    { cat "$tmp/$name.out"; echo "--- stderr"; cat "$tmp/$name.err"; echo "--- exit $code"
+      if [ -f "$tmp/settings.json" ]; then echo "--- settings after:"; cat "$tmp/settings.json"; echo; fi
+    } > "$tmp/$name.txt"
     if [ "$bless" = "--bless" ]; then
         cp "$tmp/$name.txt" "$dir/expected.txt"
     elif diff -u "$dir/expected.txt" "$tmp/$name.txt"; then

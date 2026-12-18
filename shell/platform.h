@@ -42,6 +42,11 @@ platform_dir *platform_dir_open(const char *path);
 const char *platform_dir_next(platform_dir *d);
 void platform_dir_close(platform_dir *d);
 
+/* Where the user's settings file is, its folder made if missing: $XDG_CONFIG_HOME/helper/settings.json or
+ * ~/.config/helper/settings.json on POSIX, %APPDATA%\helper\settings.json on Windows. False when there is no home
+ * folder or it does not fit in `n` bytes. */
+bool platform_settings_path(char *out, size_t n);
+
 /* The local time; false when it cannot be known. */
 bool platform_local_time(time_t t, struct tm *out);
 

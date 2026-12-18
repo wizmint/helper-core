@@ -1,0 +1,43 @@
+# What the model remembers: memory N sends the new message and the last N exchanges, 0 only the new message,
+# auto as much as fits. forget hides the conversation so far, keeping it; remember brings it back.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":17179869184,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"m","path":"m.gguf","bytes":1000000000,"ctx_max":32768}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1003}
+# Nothing to forget before the first message.
+{"v":1,"kind":"forget","run":"main","now":1500}
+{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q1"}],"now":2000}
+{"v":1,"kind":"model_replied","run":"main","re":3,"parts":[{"type":"text","text":"A1"}],"now":2003}
+{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q2"}],"now":2000}
+{"v":1,"kind":"model_replied","run":"main","re":4,"tool_calls":[{"id":"c1","name":"clock","args":{}}],"now":2001}
+{"v":1,"kind":"tool_finished","run":"main","re":5,"ok":true,"parts":[{"type":"text","text":"12:00"}],"now":2002}
+{"v":1,"kind":"model_replied","run":"main","re":6,"parts":[{"type":"text","text":"A2"}],"now":2003}
+{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q3"}],"now":2000}
+{"v":1,"kind":"model_replied","run":"main","re":7,"parts":[{"type":"text","text":"A3"}],"now":2003}
+# memory 1: the next request has Q3/A3 and Q4.
+{"v":1,"kind":"memory","exchanges":1,"now":3000}
+{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q4"}],"now":2000}
+{"v":1,"kind":"model_replied","run":"main","re":8,"parts":[{"type":"text","text":"A4"}],"now":2003}
+# memory 0: only Q5.
+{"v":1,"kind":"memory","exchanges":0,"now":3001}
+{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q5"}],"now":2000}
+{"v":1,"kind":"model_replied","run":"main","re":9,"parts":[{"type":"text","text":"A5"}],"now":2003}
+# auto: everything from Q1, with the tool call and result kept together.
+{"v":1,"kind":"memory","exchanges":"auto","now":3002}
+{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q6"}],"now":2000}
+{"v":1,"kind":"model_replied","run":"main","re":10,"parts":[{"type":"text","text":"A6"}],"now":2003}
+# forget: only Q7. Then remember: everything again.
+{"v":1,"kind":"forget","run":"main","now":3003}
+{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q7"}],"now":2000}
+{"v":1,"kind":"model_replied","run":"main","re":11,"parts":[{"type":"text","text":"A7"}],"now":2003}
+{"v":1,"kind":"remember","run":"main","now":3004}
+{"v":1,"kind":"remember","run":"main","now":3005}
+{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q8"}],"now":2000}
+{"v":1,"kind":"model_replied","run":"main","re":12,"parts":[{"type":"text","text":"A8"}],"now":2003}
+# forget while a turn is running keeps its question: the tool round's request has Q9, its call and result.
+{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"Q9"}],"now":4000}
+{"v":1,"kind":"model_replied","run":"main","re":13,"tool_calls":[{"id":"c9","name":"clock","args":{}}],"now":4001}
+{"v":1,"kind":"forget","run":"main","now":4002}
+{"v":1,"kind":"tool_finished","run":"main","re":14,"ok":true,"parts":[{"type":"text","text":"13:00"}],"now":4003}
+# A bad setting is refused.
+{"v":1,"kind":"memory","exchanges":-3,"now":5000}

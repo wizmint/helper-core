@@ -220,17 +220,42 @@ static long turns_budget(const step *st, const run *r)
     return st->s->plan.context - p->max_reply_tokens - (long)(p->system.n / 4) - tools_tokens(r);
 }
 
-/* When the turns no longer fit, the oldest go in one large step, down to half the room, and the cut lands on the
- * start of a user turn so no tool result loses its call. The system prompt and the tools are never touched, so the
- * start of the context stays the same for the model's cache. The newest user turn always stays. Returns the tokens
- * the turns sent now take. */
-static long fit_context(step *st, run *r)
+/* The oldest turn the user lets the model see: nothing the user asked it to forget, and no more than the
+ * `memory` setting's past exchanges (an exchange starts with a user turn) besides the newest. It is always a user
+ * turn, so no tool result loses its call. The turns before it are kept: /remember or a larger setting brings them
+ * back. */
+static const turn *view_start(const core_state *s, const run *r)
+{
+    long limit = s->memory < 0 ? -1 : s->memory + 1, users = 0;
+    const turn *start = r->last, *oldest_user = NULL;
+    for (const turn *t = r->last; t != NULL && t != r->forgotten; t = t->prev) {
+        if (t->kind == TURN_USER) {
+            if (users == limit)
+                break;
+            users++;
+            oldest_user = t;
+        }
+        start = t;
+        if (t == r->first)
+            break;
+    }
+    return oldest_user != NULL ? oldest_user : start;
+}
+
+/* The turns sent are those from view_start; when they no longer fit, the oldest go in one large step, down to half
+ * the room, and the cut lands on the start of a user turn so no tool result loses its call. Turns cut for room are
+ * gone for good (r->first moves). The system prompt and the tools are never touched, so the start of the context
+ * stays the same for the model's cache. The newest user turn always stays. Returns the tokens the turns sent take,
+ * and where they start in *from. */
+static long fit_context(step *st, run *r, const turn **from)
 {
     long budget = turns_budget(st, r);
+    const turn *start = view_start(st->s, r);
+    *from = start;
     size_t n = 0;
     for (const turn *t = r->last; t != NULL; t = t->prev) {
         n++;
-        if (t == r->first)
+        if (t == start)
             break;
     }
     if (n == 0)
@@ -259,6 +284,7 @@ static long fit_context(step *st, run *r)
             cut--;
     }
     r->first = list[cut];
+    *from = list[cut];
     total = 0;
     for (size_t j = cut; j < n; j++)
         total += turn_tokens(list[j]);
@@ -292,7 +318,8 @@ static void end_turn(step *st, run *r, str error);
 static void call_model(step *st, run *r)
 {
     const profile *p = &st->s->profile;
-    long tokens = fit_context(st, r), room = turns_budget(st, r);
+    const turn *from;
+    long tokens = fit_context(st, r, &from), room = turns_budget(st, r);
     if (tokens > room) {
         char a[21], b[21];
         str why = said(st, STR("this is too long for the model's context: about "), digits_of(a, (uint64_t)tokens));
@@ -307,7 +334,7 @@ static void call_model(step *st, run *r)
     r->phase = RUN_WAITING_MODEL;
     effect *e = emit(st, EFFECT_CALL_MODEL, r->id);
     e->id = r->model_effect;
-    e->first = r->first;
+    e->first = from;
     e->last = r->last;
     e->system = p->system;
     e->tools = r->tools;
@@ -533,6 +560,64 @@ static void on_stop(step *st, const message *m)
         stop_run(st, r);
 }
 
+/* ---- what the model remembers (rule 10) ---- */
+
+static void note(step *st, str run, str text)
+{
+    show(st, run, SHOW_NOTE, text);
+}
+
+/* How many past exchanges go with each new message, for every run: a setting the user changes. */
+static void on_memory(step *st, const message *m)
+{
+    st->s->memory = m->exchanges;
+    char buf[21];
+    if (m->exchanges < 0)
+        note(st, (str){ NULL, 0 }, STR("the model now gets as much of the conversation as fits"));
+    else if (m->exchanges == 0)
+        note(st, (str){ NULL, 0 }, STR("the model now gets only your new message"));
+    else if (m->exchanges == 1)
+        note(st, (str){ NULL, 0 }, STR("the model now gets your new message and the last exchange"));
+    else
+        note(st, (str){ NULL, 0 },
+             said(st, said(st, STR("the model now gets your new message and the last "),
+                           digits_of(buf, (uint64_t)m->exchanges)), STR(" exchanges")));
+}
+
+/* The model forgets the conversation so far; a turn being answered keeps its question. */
+static void on_forget(step *st, const message *m)
+{
+    run *r = find_run(st->s, m->run);
+    if (r == NULL || r->last == NULL) {
+        note(st, m->run, STR("there is nothing to forget yet"));
+        return;
+    }
+    const turn *mark = r->last;
+    if (r->phase != RUN_IDLE) {
+        const turn *u = r->last;
+        while (u != NULL && u->kind != TURN_USER)
+            u = u->prev;
+        mark = u != NULL ? u->prev : NULL;
+    }
+    if (mark == NULL) {
+        note(st, r->id, STR("there is nothing to forget yet"));
+        return;
+    }
+    r->forgotten = mark;
+    note(st, r->id, STR("the model has forgotten the conversation so far"));
+}
+
+static void on_remember(step *st, const message *m)
+{
+    run *r = find_run(st->s, m->run);
+    if (r == NULL || r->forgotten == NULL) {
+        note(st, m->run, STR("nothing was forgotten"));
+        return;
+    }
+    r->forgotten = NULL;
+    note(st, r->id, STR("the model remembers the conversation again, as much of it as fits"));
+}
+
 /* A run that is over: stopped first if it is busy, then forgotten, history and all, which frees its place. */
 static void on_end_run(step *st, const message *m)
 {
@@ -697,7 +782,7 @@ static void on_model_failed(step *st, const message *m)
 
 void core_init(core_state *state, const profile *p)
 {
-    *state = (core_state){ .profile = *p };
+    *state = (core_state){ .profile = *p, .memory = -1 };
 }
 
 bool core_update(const core_state *state, const message *m, core_memory mem, core_state *out, effects *fx)
@@ -720,6 +805,9 @@ bool core_update(const core_state *state, const message *m, core_memory mem, cor
     case MSG_STOP:          on_stop(&st, m); break;
     case MSG_REGISTRY:      on_registry(&st, m); break;
     case MSG_END_RUN:       on_end_run(&st, m); break;
+    case MSG_MEMORY:        on_memory(&st, m); break;
+    case MSG_FORGET:        on_forget(&st, m); break;
+    case MSG_REMEMBER:      on_remember(&st, m); break;
     case MSG_FEEDBACK:      break;   /* kept in the log (rule 7); nothing to decide yet */
     }
     return !st.failed;

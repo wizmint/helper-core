@@ -5,6 +5,8 @@
 #include "platform.h"
 
 #include <dirent.h>
+#include <stdio.h>
+#include <sys/stat.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -111,6 +113,28 @@ void platform_dir_close(platform_dir *d)
         return;
     closedir(d->dir);
     free(d);
+}
+
+bool platform_settings_path(char *out, size_t n)
+{
+    const char *xdg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
+    int len;
+    if (xdg != NULL && xdg[0] == '/')
+        len = snprintf(out, n, "%s/helper", xdg);
+    else if (home != NULL && home[0] != '\0')
+        len = snprintf(out, n, "%s/.config/helper", home);
+    else
+        return false;
+    if (len < 0 || (size_t)len + sizeof "/settings.json" > n)
+        return false;
+    if (xdg == NULL || xdg[0] != '/') {   /* ~/.config may not exist yet */
+        out[len - (int)sizeof "/helper" + 1] = '\0';
+        (void)mkdir(out, 0700);
+        out[len - (int)sizeof "/helper" + 1] = '/';
+    }
+    (void)mkdir(out, 0700);
+    memcpy(out + len, "/settings.json", sizeof "/settings.json");
+    return true;
 }
 
 bool platform_local_time(time_t t, struct tm *out)
