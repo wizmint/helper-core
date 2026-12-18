@@ -279,7 +279,8 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
     case MSG_MODEL_LOADED:
         return get_u64(r, root, "re", true, &m->re);
     case MSG_MODEL_FAILED:
-        return get_u64(r, root, "re", true, &m->re) && get_str(r, root, "reason", false, &m->reason);
+        return get_u64(r, root, "re", true, &m->re) && get_str(r, root, "reason", false, &m->reason)
+            && get_str(r, root, "run", false, &m->run);
     case MSG_USER_SAID:
         return get_str(r, root, "run", true, &m->run) && get_str(r, root, "parent", false, &m->parent)
             && get_parts(r, root, &m->content) && get_long(r, root, "tokens", -1, -1, &m->tokens);

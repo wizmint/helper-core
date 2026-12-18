@@ -126,7 +126,7 @@ These are the places where later features plug in. Version 0 builds all of them 
 | Messages (shell to core) | Effects (core to shell) |
 |---|---|
 | `inventory(models)`, `hardware_detected(profile)` | `probe_hardware` |
-| `model_loaded`, `model_failed(reason)` | `load_model(plan)` |
+| `model_loaded`, `model_failed(reason)`; `model_failed(run, reason)` for a call | `load_model(plan)` |
 | `user_said(run, parts)` | `call_model(run, role, slot, request)` |
 | `model_replied(run, parts, tool_calls, tokens)` | `run_tool(run, call)` |
 | `tool_finished(run, call, parts)` | `show(run, event)` |
@@ -143,6 +143,7 @@ turn already over) is ignored.
 READY          on user_said      -> build request, emit call_model           -> WAITING_MODEL
 WAITING_MODEL  on model_replied  -> tool calls: check each, emit run_tool    -> WAITING_TOOLS
                                     text:       emit show, append_log        -> READY
+WAITING_MODEL  on model_failed   -> emit show(error)                         -> READY
 WAITING_TOOLS  on tool_finished  -> all in: emit call_model                  -> WAITING_MODEL
 any            on stop           -> drop pending ids, emit show(stopped)     -> READY
 any            on stale id       -> ignore
@@ -215,8 +216,9 @@ it works in the terminal; the iOS shell then only maps effects to iOS's APIs and
 
 It has three modes:
 
-- **`chat`**: talk to a real model through llama.cpp. Commands: `/stop`, `/feedback <signal>`, `/state` (print the
-  core's state), `/log` (print the message log), `/tools`, `/model`.
+- **`chat`** (`make chat`): talk to a real model through llama.cpp, with the clock and the calculator as tools.
+  Ctrl-C stops a reply; `--log` records the session for `replay`; `--think` lets reasoning models reason. Later:
+  `/feedback <signal>`, `/state` (print the core's state), `/tools`, `/model`.
 - **`drive`**: read messages as JSON lines from a file or stdin and print each effect as a JSON line. This tests the
   core with no model at all, and it is how the tests and the fuzzer drive it. A scripted fake model (replies, tool
   calls, broken output, errors) exercises every path, Stop at every stage included.

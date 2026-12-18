@@ -428,7 +428,10 @@ static void on_stop(step *st, const message *m)
         return;
     effect *e = emit(st, EFFECT_CANCEL, r->id);
     if (r->phase == RUN_WAITING_MODEL) {
+        /* The stopped request gets an answer, written by the core (no model named), so the next request does not
+         * end with two user turns and the model does not take up the stopped one again. */
         e->cancel[e->ncancel++] = r->model_effect;
+        add_turn(st, r, TURN_ASSISTANT)->content = one_text(st, STR("(the user stopped this reply)"));
     } else {
         for (size_t i = 0; i < r->ncalls; i++) {
             pending_call *pc = &r->calls[i];
@@ -518,10 +521,17 @@ static void on_model_loaded(step *st, const message *m)
     show(st, (str){ NULL, 0 }, SHOW_READY, s->plan.name);
 }
 
-/* A model that will not load is skipped, and the plan tries the next best one. */
+/* A model that will not load is skipped, and the plan tries the next best one. A call that fails ends its turn:
+ * the history keeps the user's words, so they can try again. */
 static void on_model_failed(step *st, const message *m)
 {
     core_state *s = st->s;
+    if (m->run.n) {
+        run *r = find_run(s, m->run);
+        if (r != NULL && r->phase == RUN_WAITING_MODEL && m->re == r->model_effect)
+            end_turn(st, r, concat(st, STR("the model failed: "), keep(st, m->reason)));
+        return;
+    }
     if (s->model != MODEL_LOADING || m->re != s->load_effect)
         return;
     s->failed[s->plan.index] = true;

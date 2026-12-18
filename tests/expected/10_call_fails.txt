@@ -1,0 +1,34 @@
+# A model call that fails ends the turn with the reason; a late reply to it is ignored and the next turn works.
+< {"v":1,"kind":"start","now":1000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"start","now":1000}}
+> {"v":1,"kind":"probe_hardware","id":1}
+< {"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}}
+< {"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}}
+> {"v":1,"kind":"load_model","id":2,"model":{"name":"medium-4b","path":"models/medium-4b.gguf","context":8192,"slots":1}}
+> {"v":1,"kind":"show","event":"loading","model":"medium-4b"}
+< {"v":1,"kind":"model_loaded","re":2,"now":1003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_loaded","re":2,"now":1003}}
+> {"v":1,"kind":"show","event":"ready","model":"medium-4b"}
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Tell me everything"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Tell me everything"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":3,"run":"r1","role":"main","slot":0,"max_tokens":1024,"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Tell me everything"}]}]}}
+< {"v":1,"kind":"model_failed","run":"r1","re":3,"reason":"the conversation does not fit the model's context","now":2001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_failed","run":"r1","re":3,"reason":"the conversation does not fit the model's context","now":2001}}
+> {"v":1,"kind":"show","run":"r1","event":"error","reason":"the model failed: the conversation does not fit the model's context"}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+< {"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"too late"}],"now":2002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"too late"}],"now":2002}}
+# A second failure for the same call, or one for a call never made, changes nothing.
+< {"v":1,"kind":"model_failed","run":"r1","re":3,"reason":"again","now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_failed","run":"r1","re":3,"reason":"again","now":2003}}
+< {"v":1,"kind":"model_failed","run":"r9","re":3,"reason":"no such run","now":2004}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_failed","run":"r9","re":3,"reason":"no such run","now":2004}}
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Just the short version"}],"now":2005}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Just the short version"}],"now":2005}}
+> {"v":1,"kind":"call_model","id":4,"run":"r1","role":"main","slot":0,"max_tokens":1024,"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Tell me everything"}]},{"role":"user","parts":[{"type":"text","text":"Just the short version"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"Short."}],"now":2006}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"Short."}],"now":2006}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"Short."}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}

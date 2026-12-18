@@ -1,4 +1,8 @@
-/* The terminal shell (DESIGN.md section 12). Version 0 has the modes that need no model:
+/* The terminal shell (DESIGN.md section 12). Built with `make chat`, it also has the chat mode (chat_mode.c):
+ *
+ *   helper chat [--config FILE] [--models DIR] [--log FILE] [--think]
+ *
+ * The modes that need no model:
  *
  *   helper drive [--config FILE] [--log FILE]
  *       Reads messages from standard input, one JSON object per line, gives each to the core and prints what came
@@ -18,12 +22,21 @@
 #endif
 
 #include "default_profile.h"
+#ifdef HELPER_CHAT
+#include "chat_mode.h"
+#endif
 #include "helper_core.h"
 #include "yyjson.h"
 
 static int usage(void)
 {
-    fputs("usage: helper drive [--config FILE] [--log FILE]\n"
+    fputs(
+#ifdef HELPER_CHAT
+          "usage: helper chat [--config FILE] [--models DIR] [--log FILE] [--think]\n"
+          "       helper drive [--config FILE] [--log FILE]\n"
+#else
+          "usage: helper drive [--config FILE] [--log FILE]\n"
+#endif
           "       helper replay [--config FILE] LOG\n",
           stderr);
     return 2;
@@ -130,13 +143,20 @@ int main(int argc, char **argv)
 #endif
     if (argc < 2)
         return usage();
-    int replaying = strcmp(argv[1], "replay") == 0;
-    if (!replaying && strcmp(argv[1], "drive") != 0)
+    int replaying = strcmp(argv[1], "replay") == 0, chatting = 0, think = 0;
+#ifdef HELPER_CHAT
+    chatting = strcmp(argv[1], "chat") == 0;
+#endif
+    if (!replaying && !chatting && strcmp(argv[1], "drive") != 0)
         return usage();
-    const char *config_path = NULL, *log_path = NULL, *replay_path = NULL;
+    const char *config_path = NULL, *log_path = NULL, *replay_path = NULL, *models_dir = "models";
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--config") == 0 && i + 1 < argc)
             config_path = argv[++i];
+        else if (chatting && strcmp(argv[i], "--models") == 0 && i + 1 < argc)
+            models_dir = argv[++i];
+        else if (chatting && strcmp(argv[i], "--think") == 0)
+            think = 1;
         else if (!replaying && strcmp(argv[i], "--log") == 0 && i + 1 < argc)
             log_path = argv[++i];
         else if (replaying && replay_path == NULL && argv[i][0] != '-')
@@ -171,6 +191,17 @@ int main(int argc, char **argv)
         return 1;
     }
 
+#ifdef HELPER_CHAT
+    if (chatting) {
+        int status = chat_main(core, models_dir, log, think);
+        if (log != NULL)
+            fclose(log);
+        helper_core_free(core);
+        return status;
+    }
+#endif
+    (void)think;
+    (void)models_dir;
     int ok = 1;
     char *line = NULL;
     size_t cap = 0;

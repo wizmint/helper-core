@@ -1,0 +1,405 @@
+/* The terminal shell's chat mode (DESIGN.md section 12): a conversation with a real model through the core.
+ *
+ *   helper chat [--config FILE] [--models DIR] [--log FILE] [--think]
+ *
+ * The shell does what the core's effects say and decides nothing: it reads the hardware and the model files, loads
+ * the model the core picks, runs the model and the tools, and prints. Ctrl-C stops a turn; at the prompt it quits,
+ * as does an empty input. With --log, the session is recorded and `helper replay` runs it back.
+ */
+#include "chat_mode.h"
+
+#include <dirent.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#elif defined(_WIN32)
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
+#include "helper_core.h"
+#include "model.h"
+#include "tools.h"
+#include "yyjson.h"
+
+static volatile sig_atomic_t interrupted;
+
+static void on_interrupt(int sig)
+{
+    (void)sig;
+    interrupted = 1;
+}
+
+/* Ctrl-C interrupts a blocked read instead of restarting it, so it can quit at the prompt. */
+static void catch_interrupts(void)
+{
+#ifdef _WIN32
+    signal(SIGINT, on_interrupt);
+#else
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_interrupt;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGINT, &sa, NULL);
+#endif
+}
+
+static int64_t now_ms(void)
+{
+    struct timespec ts;
+    if (timespec_get(&ts, TIME_UTC) != TIME_UTC)
+        return (int64_t)time(NULL) * 1000;
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static uint64_t ram_bytes(void)
+{
+#if defined(__APPLE__)
+    uint64_t bytes = 0;
+    size_t len = sizeof bytes;
+    return sysctlbyname("hw.memsize", &bytes, &len, NULL, 0) == 0 ? bytes : 0;
+#elif defined(_WIN32)
+    MEMORYSTATUSEX status;
+    status.dwLength = sizeof status;
+    return GlobalMemoryStatusEx(&status) ? (uint64_t)status.ullTotalPhys : 0;
+#else
+    long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGE_SIZE);
+    return pages > 0 && size > 0 ? (uint64_t)pages * (uint64_t)size : 0;
+#endif
+}
+
+/* ---- messages to the core, waiting their turn ---- */
+
+typedef struct {
+    char **items;
+    size_t head, n, cap;
+} queue;
+
+static int push(queue *q, char *message)
+{
+    if (message == NULL)
+        return 0;
+    if (q->head + q->n == q->cap) {
+        if (q->head > 0) {
+            memmove(q->items, q->items + q->head, q->n * sizeof *q->items);
+            q->head = 0;
+        } else {
+            size_t bigger = q->cap ? q->cap * 2 : 16;
+            char **p = realloc(q->items, bigger * sizeof *p);
+            if (p == NULL) {
+                free(message);
+                return 0;
+            }
+            q->items = p;
+            q->cap = bigger;
+        }
+    }
+    q->items[q->head + q->n++] = message;
+    return 1;
+}
+
+static char *pop(queue *q)
+{
+    if (q->n == 0)
+        return NULL;
+    q->n--;
+    return q->items[q->head++];
+}
+
+/* A message: {"v":1,"kind":kind,"now":...} for the caller to fill in, then finish() writes and frees it. */
+static yyjson_mut_doc *message(const char *kind, yyjson_mut_val **root)
+{
+    yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
+    *root = yyjson_mut_obj(d);
+    yyjson_mut_doc_set_root(d, *root);
+    yyjson_mut_obj_add_int(d, *root, "v", 1);
+    yyjson_mut_obj_add_str(d, *root, "kind", kind);
+    return d;
+}
+
+static char *finish(yyjson_mut_doc *d, yyjson_mut_val *root)
+{
+    yyjson_mut_obj_add_sint(d, root, "now", now_ms());
+    char *text = yyjson_mut_write(d, 0, NULL);
+    yyjson_mut_doc_free(d);
+    return text;
+}
+
+static void add_text_parts(yyjson_mut_doc *d, yyjson_mut_val *root, const char *text)
+{
+    yyjson_mut_val *parts = yyjson_mut_arr(d), *p = yyjson_mut_obj(d);
+    yyjson_mut_obj_add_str(d, p, "type", "text");
+    yyjson_mut_obj_add_strcpy(d, p, "text", text);
+    yyjson_mut_arr_add_val(parts, p);
+    yyjson_mut_obj_add_val(d, root, "parts", parts);
+}
+
+/* ---- what the shell holds ---- */
+
+typedef struct {
+    queue q;
+    FILE *log;
+    const char *models_dir;
+    int think;
+    helper_model *model;
+    char model_name[256];
+} shell;
+
+static const char *str_of(yyjson_val *obj, const char *key)
+{
+    yyjson_val *v = yyjson_obj_get(obj, key);
+    return v != NULL && yyjson_is_str(v) ? yyjson_get_str(v) : "";
+}
+
+static uint64_t id_of(yyjson_val *effect)
+{
+    return yyjson_get_uint(yyjson_obj_get(effect, "id"));
+}
+
+/* ---- the effects that do work ---- */
+
+static void probe(shell *sh, uint64_t id)
+{
+    yyjson_mut_val *root;
+    yyjson_mut_doc *d = message("hardware_detected", &root);
+    yyjson_mut_obj_add_uint(d, root, "re", id);
+    yyjson_mut_obj_add_uint(d, root, "ram", ram_bytes());
+    push(&sh->q, finish(d, root));
+
+    d = message("inventory", &root);
+    yyjson_mut_obj_add_uint(d, root, "re", id);
+    yyjson_mut_val *models = yyjson_mut_arr(d);
+    DIR *dir = opendir(sh->models_dir);
+    struct dirent *entry;
+    while (dir != NULL && (entry = readdir(dir)) != NULL) {
+        size_t n = strlen(entry->d_name);
+        if (n <= 5 || strcmp(entry->d_name + n - 5, ".gguf") != 0)
+            continue;
+        char path[4096];
+        snprintf(path, sizeof path, "%s/%s", sh->models_dir, entry->d_name);
+        model_info info;
+        if (!model_inspect(path, &info) || !info.chat)
+            continue;
+        yyjson_mut_val *m = yyjson_mut_obj(d);
+        yyjson_mut_obj_add_strncpy(d, m, "name", entry->d_name, n - 5);
+        yyjson_mut_obj_add_strcpy(d, m, "path", path);
+        yyjson_mut_obj_add_uint(d, m, "bytes", info.bytes);
+        yyjson_mut_obj_add_sint(d, m, "ctx_max", info.ctx_max);
+        yyjson_mut_obj_add_uint(d, m, "kv_per_token", info.kv_per_token);
+        yyjson_mut_arr_add_val(models, m);
+    }
+    if (dir != NULL)
+        closedir(dir);
+    else
+        fprintf(stderr, "helper: cannot read the model folder %s\n", sh->models_dir);
+    yyjson_mut_obj_add_val(d, root, "models", models);
+    push(&sh->q, finish(d, root));
+}
+
+static void load(shell *sh, yyjson_val *effect)
+{
+    yyjson_val *m = yyjson_obj_get(effect, "model");
+    model_free(sh->model);
+    sh->model = NULL;
+    char err[512] = "";
+    snprintf(sh->model_name, sizeof sh->model_name, "%s", str_of(m, "name"));
+    sh->model = model_load(str_of(m, "path"), (int)yyjson_get_int(yyjson_obj_get(m, "context")), err, sizeof err);
+    yyjson_mut_val *root;
+    yyjson_mut_doc *d = message(sh->model != NULL ? "model_loaded" : "model_failed", &root);
+    yyjson_mut_obj_add_uint(d, root, "re", id_of(effect));
+    if (sh->model == NULL)
+        yyjson_mut_obj_add_strcpy(d, root, "reason", err);
+    push(&sh->q, finish(d, root));
+}
+
+static void progress(void *ctx, int tokens)
+{
+    (void)ctx;
+    fprintf(stderr, "\r  \033[2m… %d tokens\033[0m", tokens);
+}
+
+static void call(shell *sh, yyjson_val *effect)
+{
+    const char *run = str_of(effect, "run");
+    char *request = yyjson_val_write(yyjson_obj_get(effect, "request"), 0, NULL);
+    char *reply = NULL, err[512] = "";
+    generate_status status = GENERATE_FAILED;
+    if (sh->model == NULL)
+        snprintf(err, sizeof err, "no model is loaded");
+    else if (request != NULL)
+        status = model_generate(sh->model, request, (int)yyjson_get_int(yyjson_obj_get(effect, "max_tokens")),
+                                sh->think, &interrupted, progress, NULL, &reply, err, sizeof err);
+    free(request);
+    fputs("\r\033[K", stderr);
+
+    yyjson_mut_val *root;
+    yyjson_mut_doc *d;
+    if (status == GENERATE_STOPPED) {
+        interrupted = 0;
+        d = message("stop", &root);
+        yyjson_mut_obj_add_strcpy(d, root, "run", run);
+    } else if (status == GENERATE_FAILED) {
+        d = message("model_failed", &root);
+        yyjson_mut_obj_add_strcpy(d, root, "run", run);
+        yyjson_mut_obj_add_uint(d, root, "re", id_of(effect));
+        yyjson_mut_obj_add_strcpy(d, root, "reason", err);
+    } else {
+        d = message("model_replied", &root);
+        yyjson_mut_obj_add_strcpy(d, root, "run", run);
+        yyjson_mut_obj_add_uint(d, root, "re", id_of(effect));
+        yyjson_mut_obj_add_strcpy(d, root, "model", sh->model_name);
+        yyjson_doc *r = yyjson_read(reply, strlen(reply), 0);
+        size_t i, max;
+        yyjson_val *k, *v;
+        yyjson_obj_foreach(yyjson_doc_get_root(r), i, max, k, v)
+            yyjson_mut_obj_add(root, yyjson_val_mut_copy(d, k), yyjson_val_mut_copy(d, v));
+        yyjson_doc_free(r);
+    }
+    free(reply);
+    push(&sh->q, finish(d, root));
+}
+
+static void tool(shell *sh, yyjson_val *effect)
+{
+    yyjson_val *c = yyjson_obj_get(effect, "call");
+    char *args = yyjson_val_write(yyjson_obj_get(c, "args"), 0, NULL);
+    char out[1024];
+    int ok = tool_run(str_of(c, "name"), args != NULL ? args : "{}", out, sizeof out);
+    free(args);
+    if (ok < 0)
+        snprintf(out, sizeof out, "this shell has no tool called %s", str_of(c, "name"));
+    yyjson_mut_val *root;
+    yyjson_mut_doc *d = message("tool_finished", &root);
+    yyjson_mut_obj_add_strcpy(d, root, "run", str_of(effect, "run"));
+    yyjson_mut_obj_add_uint(d, root, "re", id_of(effect));
+    add_text_parts(d, root, out);
+    yyjson_mut_obj_add_bool(d, root, "ok", ok > 0);
+    push(&sh->q, finish(d, root));
+}
+
+/* ---- the effects that only tell ---- */
+
+static void show(yyjson_val *effect)
+{
+    const char *event = str_of(effect, "event");
+    if (strcmp(event, "text") == 0) {
+        size_t i, max;
+        yyjson_val *p;
+        yyjson_arr_foreach(yyjson_obj_get(effect, "parts"), i, max, p) {
+            if (strcmp(str_of(p, "type"), "reasoning") == 0)
+                printf("\033[2m%s\033[0m\n\n", str_of(p, "text"));
+            else
+                printf("%s\n", str_of(p, "text"));
+        }
+    } else if (strcmp(event, "tool_started") == 0) {
+        printf("\033[2m  · %s\033[0m\n", str_of(effect, "tool"));
+    } else if (strcmp(event, "tool_done") == 0) {
+        if (!yyjson_get_bool(yyjson_obj_get(effect, "ok")))
+            printf("\033[2m  · %s did not work\033[0m\n", str_of(effect, "tool"));
+    } else if (strcmp(event, "loading") == 0) {
+        printf("\033[2mloading %s…\033[0m\n", str_of(effect, "model"));
+    } else if (strcmp(event, "ready") == 0) {
+        printf("\033[2mready: %s. Ctrl-C stops a reply; an empty line or Ctrl-C here quits.\033[0m\n",
+               str_of(effect, "model"));
+    } else if (strcmp(event, "stopped") == 0) {
+        printf("\033[2m(stopped)\033[0m\n");
+    } else if (strcmp(event, "error") == 0) {
+        printf("! %s\n", str_of(effect, "reason"));
+    }
+}
+
+/* Hands one message to the core and carries out what comes back: first what only tells (the record, the screen),
+ * then what does work, in order. Work queues the messages it leads to. */
+static int send(shell *sh, helper_core *core, char *msg)
+{
+    char *result = helper_core_send(core, msg);
+    free(msg);
+    if (result == NULL) {
+        fputs("helper: out of memory\n", stderr);
+        return 0;
+    }
+    yyjson_doc *doc = yyjson_read(result, strlen(result), 0);
+    helper_core_free_str(result);
+    yyjson_val *effects = doc != NULL ? yyjson_obj_get(yyjson_doc_get_root(doc), "effects") : NULL;
+    size_t i, max;
+    yyjson_val *e;
+    yyjson_arr_foreach(effects, i, max, e) {
+        const char *kind = str_of(e, "kind");
+        if (strcmp(kind, "append_log") == 0 && sh->log != NULL) {
+            char *line = yyjson_val_write(yyjson_obj_get(e, "message"), 0, NULL);
+            if (line != NULL)
+                fprintf(sh->log, "%s\n", line);
+            fflush(sh->log);
+            free(line);
+        } else if (strcmp(kind, "show") == 0) {
+            show(e);
+        } else if (strcmp(kind, "error") == 0) {
+            fprintf(stderr, "helper: the core refused a message: %s\n", str_of(e, "reason"));
+        }
+    }
+    fflush(stdout);
+    yyjson_arr_foreach(effects, i, max, e) {
+        const char *kind = str_of(e, "kind");
+        if (strcmp(kind, "probe_hardware") == 0)
+            probe(sh, id_of(e));
+        else if (strcmp(kind, "load_model") == 0)
+            load(sh, e);
+        else if (strcmp(kind, "call_model") == 0)
+            call(sh, e);
+        else if (strcmp(kind, "run_tool") == 0)
+            tool(sh, e);
+        /* cancel: nothing here runs in the background, so there is nothing left to cancel */
+    }
+    yyjson_doc_free(doc);
+    return 1;
+}
+
+static int drain(shell *sh, helper_core *core)
+{
+    char *msg;
+    while ((msg = pop(&sh->q)) != NULL)
+        if (!send(sh, core, msg))
+            return 0;
+    return 1;
+}
+
+int chat_main(helper_core *core, const char *models_dir, FILE *log, int think)
+{
+    shell sh = { .models_dir = models_dir, .log = log, .think = think };
+    catch_interrupts();
+    yyjson_mut_val *root;
+    yyjson_mut_doc *d = message("start", &root);
+    int ok = push(&sh.q, finish(d, root)) && drain(&sh, core);
+    if (ok && sh.model == NULL) {
+        fprintf(stderr, "helper: no model could be loaded from %s\n", models_dir);
+        ok = 0;
+    }
+    char line[8192];
+    while (ok) {
+        interrupted = 0;
+        printf("\n\033[1m›\033[0m ");
+        fflush(stdout);
+        if (fgets(line, sizeof line, stdin) == NULL || interrupted)
+            break;
+        size_t n = strlen(line);
+        while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
+            line[--n] = '\0';
+        if (n == 0)
+            break;
+        d = message("user_said", &root);
+        yyjson_mut_obj_add_str(d, root, "run", "main");
+        add_text_parts(d, root, line);
+        ok = push(&sh.q, finish(d, root)) && drain(&sh, core);
+    }
+    printf("\n");
+    model_free(sh.model);
+    free(sh.q.items);
+    return ok ? 0 : 1;
+}

@@ -1,10 +1,12 @@
-# helper-core. Needs a C11 compiler and make; nothing else.
+# helper-core. The core and its tests need a C11 compiler and make; nothing else.
 #
 #   make            the library (build/libhelpercore.a) and the terminal shell (build/helper)
 #   make test       the tests in tests/cases, through the terminal shell
 #   make check      the symbol check: the core links against nothing that reaches the outside world
 #   make sanitize   the tests again under AddressSanitizer and UndefinedBehaviorSanitizer
 #   make fuzz       the fuzzer (clang with libFuzzer, as on Linux)
+#   make chat       the terminal shell with a real model (build-chat/helper): needs CMake and a C++17 compiler, and
+#                   builds llama.cpp from vendor/llama.cpp (git submodule update --init) the first time
 
 CC ?= cc
 BUILD ?= build
@@ -63,7 +65,12 @@ fuzz:
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(FUZZ_SAN) -Ishell -o build-fuzz/fuzz_send \
 		fuzz/fuzz_send.c $(CORE_OBJS:$(BUILD)/%=build-fuzz/%) -lm
 
+JOBS ?= 4
+chat:
+	cmake -S shell -B build-chat -DCMAKE_BUILD_TYPE=Release
+	cmake --build build-chat --target helper -j $(JOBS)
+
 clean:
 	rm -rf build build-san build-fuzz
 
-.PHONY: all test check sanitize fuzz clean
+.PHONY: all test check sanitize fuzz chat clean
