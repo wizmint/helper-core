@@ -10,6 +10,9 @@
  * empty line, /quit, /exit, quit or exit quits. What was typed while a reply ran is dropped when the reply is
  * stopped, so it is not sent as new questions. /help lists the commands.
  *
+ * The parts: this file runs the conversation and the effects that do work; commands.c the commands; screen.c the
+ * colors and drawing; messages.c the JSON to and from the core; settings.c the files kept for the core.
+ *
  * Colors: what the user types is blue, commands yellow, the model's reasoning dark grey, the shell's own notes dim.
  * The model's Markdown (headings, lists, quotes, code, **bold** and the rest) is shown with styles (markup.c).
  * None when the output is not a terminal (unless CLICOLOR_FORCE is set) or NO_COLOR is set (no-color.org).
@@ -24,55 +27,19 @@
 #include <time.h>
 
 
+#include "chat.h"
+#include "commands.h"
 #include "helper_core.h"
 #include "markup.h"
+#include "messages.h"
 #include "model.h"
 #include "platform.h"
+#include "screen.h"
+#include "settings.h"
 #include "tools.h"
 #include "yyjson.h"
 
 static volatile sig_atomic_t interrupted, generating;
-
-/* Markdown (markup.h): in a reply, bold and headings are also white; in reasoning everything keeps its grey, and
- * the shell resets the color after each piece. Code is on a dark grey background in both. Without colors, the text
- * as the model wrote it. */
-static markup_style REPLY_STYLE = { .bold = "" }, REASONING_STYLE = { .bold = "" };
-#define RULE "────────────────────────────────────────"
-
-/* The colors, as terminal escapes; all "" without color (use_colors). 256-color codes: 75 is a light sky blue, 242 a
- * dark grey that still reads on a black background. */
-static const char *YOU = "", *COMMAND = "", *REASONING = "", *NOTE = "", *BOLD = "", *PLAIN = "";
-static volatile sig_atomic_t colored;   /* colors are on: the terminal may be in one, put it back before quitting */
-static int screen;   /* the output is a terminal (or the tests say to act as if), so it can be cleared */
-
-static void use_colors(void)
-{
-    const char *no = getenv("NO_COLOR"), *force = getenv("CLICOLOR_FORCE");   /* force: for the shell's tests */
-    int forced = force != NULL && *force != '\0' && strcmp(force, "0") != 0;
-    screen = platform_stdout_is_terminal() || forced;
-    if (!screen || (no != NULL && *no != '\0'))
-        return;
-    REPLY_STYLE = (markup_style){
-        .bold = "\033[1;97m", .unbold = "\033[22;39m", .italic = "\033[3m", .unitalic = "\033[23m",
-        .strike = "\033[9m", .unstrike = "\033[29m", .code = "\033[48;5;236m", .uncode = "\033[49m",
-        .heading = { "\033[1;4;97m", "\033[1;97m", "\033[1m" }, .unheading = "\033[22;24;39m",
-        .faint = "\033[38;5;242m", .unfaint = "\033[39m", .bullet = "•", .quote = "│", .rule = RULE,
-    };
-    REASONING_STYLE = (markup_style){
-        .bold = "\033[1m", .unbold = "\033[22m", .italic = "\033[3m", .unitalic = "\033[23m",
-        .strike = "\033[9m", .unstrike = "\033[29m", .code = "\033[48;5;236m", .uncode = "\033[49m",
-        .heading = { "\033[1;4m", "\033[1m", "\033[1m" }, .unheading = "\033[22;24m",
-        .faint = "\033[2m", .unfaint = "\033[22m", .bullet = "•", .quote = "│", .rule = RULE,
-        .reset_between_pieces = true,
-    };
-    YOU = "\033[38;5;75m";
-    COMMAND = "\033[33m";
-    REASONING = "\033[38;5;242m";
-    NOTE = "\033[2m";
-    BOLD = "\033[1m";
-    PLAIN = "\033[0m";
-    colored = 1;
-}
 
 /* While a reply is generated, the first Ctrl-C asks it to stop; any other Ctrl-C quits at once. Deciding here, with
  * no flag for the prompt to clear, leaves no moment in which a press is lost. The log is written line by line, so
@@ -86,170 +53,6 @@ static void on_interrupt(void)
     }
     interrupted = 1;
 }
-
-/* A command: any line starting with "/" and a letter, however many words follow; it is never sent to the model, so
- * a mistyped command cannot become a message ("/forget everything"). Also the quit words. */
-static int is_command(const char *line)
-{
-    while (*line == ' ' || *line == '\t')
-        line++;
-    return line[0] == '/' && ((line[1] >= 'a' && line[1] <= 'z') || (line[1] >= 'A' && line[1] <= 'Z'));
-}
-
-/* The words on a command line, the command included. */
-static int words_in(const char *line)
-{
-    int n = 0;
-    while (*line) {
-        while (*line == ' ' || *line == '\t')
-            line++;
-        if (*line == '\0')
-            break;
-        n++;
-        while (*line && *line != ' ' && *line != '\t')
-            line++;
-    }
-    return n;
-}
-
-/* The command's argument: its second word, NUL-ended in place; "" for none. */
-static char *argument(char *line)
-{
-    while (*line == ' ' || *line == '\t')
-        line++;
-    while (*line && *line != ' ' && *line != '\t')
-        line++;
-    while (*line == ' ' || *line == '\t')
-        line++;
-    char *end = line;
-    while (*end && *end != ' ' && *end != '\t')
-        end++;
-    *end = '\0';
-    return line;
-}
-
-/* Whether a command line names `word`, with or without an argument. */
-static int names(const char *line, const char *word)
-{
-    while (*line == ' ' || *line == '\t')
-        line++;
-    size_t n = strlen(word);
-    return strncmp(line, word, n) == 0 && (line[n] == '\0' || line[n] == ' ' || line[n] == '\t');
-}
-
-static int is_word(const char *line, const char *word)
-{
-    while (*line == ' ' || *line == '\t')
-        line++;
-    size_t n = strlen(word);
-    if (strncmp(line, word, n) != 0)
-        return 0;
-    for (line += n; *line == ' ' || *line == '\t'; line++)
-        ;
-    return *line == '\0';
-}
-
-static int is_quit(const char *line)
-{
-    static const char *words[] = { "/quit", "/exit", "quit", "exit" };
-    for (size_t i = 0; i < sizeof words / sizeof *words; i++) {
-        const char *w = words[i], *p = line;
-        while (*p == ' ' || *p == '\t')
-            p++;
-        while (*w && (*p == *w || (*p >= 'A' && *p <= 'Z' && *p - 'A' + 'a' == *w))) {
-            p++;
-            w++;
-        }
-        while (*p == ' ' || *p == '\t')
-            p++;
-        if (*w == '\0' && *p == '\0')
-            return 1;
-    }
-    return 0;
-}
-
-static int64_t now_ms(void)
-{
-    struct timespec ts;
-    if (timespec_get(&ts, TIME_UTC) != TIME_UTC)
-        return (int64_t)time(NULL) * 1000;
-    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-}
-
-/* ---- messages to the core, waiting their turn ---- */
-
-typedef struct {
-    char **items;
-    size_t head, n, cap;
-} queue;
-
-static int push(queue *q, char *message)
-{
-    if (message == NULL)
-        return 0;
-    if (q->head + q->n == q->cap) {
-        if (q->head > 0) {
-            memmove(q->items, q->items + q->head, q->n * sizeof *q->items);
-            q->head = 0;
-        } else {
-            size_t bigger = q->cap ? q->cap * 2 : 16;
-            char **p = realloc(q->items, bigger * sizeof *p);
-            if (p == NULL) {
-                free(message);
-                return 0;
-            }
-            q->items = p;
-            q->cap = bigger;
-        }
-    }
-    q->items[q->head + q->n++] = message;
-    return 1;
-}
-
-static char *pop(queue *q)
-{
-    if (q->n == 0)
-        return NULL;
-    q->n--;
-    return q->items[q->head++];
-}
-
-/* A message: {"v":1,"kind":kind,"now":...} for the caller to fill in, then finish() writes and frees it. */
-static yyjson_mut_doc *message(const char *kind, yyjson_mut_val **root)
-{
-    yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
-    *root = yyjson_mut_obj(d);
-    yyjson_mut_doc_set_root(d, *root);
-    yyjson_mut_obj_add_int(d, *root, "v", 1);
-    yyjson_mut_obj_add_str(d, *root, "kind", kind);
-    return d;
-}
-
-static char *finish(yyjson_mut_doc *d, yyjson_mut_val *root)
-{
-    yyjson_mut_obj_add_sint(d, root, "now", now_ms());
-    char *text = yyjson_mut_write(d, 0, NULL);
-    yyjson_mut_doc_free(d);
-    return text;
-}
-
-static void add_text_parts(yyjson_mut_doc *d, yyjson_mut_val *root, const char *text)
-{
-    yyjson_mut_val *parts = yyjson_mut_arr(d), *p = yyjson_mut_obj(d);
-    yyjson_mut_obj_add_str(d, p, "type", "text");
-    yyjson_mut_obj_add_strcpy(d, p, "text", text);
-    yyjson_mut_arr_add_val(parts, p);
-    yyjson_mut_obj_add_val(d, root, "parts", parts);
-}
-
-/* ---- what the shell holds ---- */
-
-
-
-typedef struct {
-    char *p;
-    size_t n, cap;
-} text_buf;
 
 static void buf_add(text_buf *b, const char *text)
 {
@@ -277,32 +80,6 @@ static const char *not_shown(text_buf *b, const char *text)
     while (*text == ' ' || *text == '\n')
         text++;
     return text;
-}
-
-typedef struct {
-    queue q;
-    FILE *log;
-    const char *models_dir;
-    const char *settings_path;
-    int think;
-    helper_model *model;
-    char model_name[256];
-    /* What the model call under way has already put on the screen, so the finished reply is not shown twice. */
-    text_buf streamed_reasoning, streamed_text;
-    int counting;   /* the token count is on the screen's last line */
-    markup reply_marks, reasoning_marks;   /* where the reply and its reasoning are in their styles */
-    int stopped;    /* the last reply was stopped */
-} shell;
-
-static const char *str_of(yyjson_val *obj, const char *key)
-{
-    yyjson_val *v = yyjson_obj_get(obj, key);
-    return v != NULL && yyjson_is_str(v) ? yyjson_get_str(v) : "";
-}
-
-static uint64_t id_of(yyjson_val *effect)
-{
-    return yyjson_get_uint(yyjson_obj_get(effect, "id"));
 }
 
 /* ---- the effects that do work ---- */
@@ -611,10 +388,23 @@ static void show(shell *sh, yyjson_val *effect)
     }
 }
 
+/* The core asked to keep a setting for later sessions. */
+static void save_setting(shell *sh, yyjson_val *effect)
+{
+    const char *key = str_of(effect, "key");
+    yyjson_val *value = yyjson_obj_get(effect, "value");
+    if (sh->settings_path == NULL || key[0] == '\0' || value == NULL)
+        return;
+    save_result r = settings_save(sh->settings_path, key, value);
+    if (r == SAVE_UNREADABLE)
+        printf("%scould not save this setting: %s is not a JSON object, and is left as it is for you to fix; the "
+               "setting holds until you quit%s\n", NOTE, sh->settings_path, PLAIN);
+    else if (r == SAVE_FAILED)
+        printf("%scould not save this setting in %s: it holds until you quit%s\n", NOTE, sh->settings_path, PLAIN);
+}
+
 /* Hands one message to the core and carries out what comes back: first what only tells (the record, the screen),
  * then what does work, in order. Work queues the messages it leads to. */
-static void save_setting(shell *sh, yyjson_val *effect);
-
 static int deliver(shell *sh, helper_core *core, char *msg)
 {
     char *result = helper_core_send(core, msg);
@@ -663,242 +453,13 @@ static int deliver(shell *sh, helper_core *core, char *msg)
     return 1;
 }
 
-static int drain(shell *sh, helper_core *core)
+int drain(shell *sh, helper_core *core)
 {
     char *msg;
     while ((msg = pop(&sh->q)) != NULL)
         if (!deliver(sh, core, msg))
             return 0;
     return 1;
-}
-
-/* A JSON file, to change; NULL when it is missing (and *missing is set) or unreadable. */
-static yyjson_mut_doc *read_json(const char *path, int *missing)
-{
-    FILE *f = fopen(path, "rb");
-    *missing = f == NULL;
-    if (f == NULL)
-        return NULL;
-    size_t cap = 1 << 16, n = 0;
-    char *text = malloc(cap);
-    while (text != NULL && (n += fread(text + n, 1, cap - n, f)) == cap) {
-        char *bigger = realloc(text, cap *= 2);
-        if (bigger == NULL)
-            free(text);
-        text = bigger;
-    }
-    fclose(f);
-    yyjson_doc *doc = text != NULL ? yyjson_read(text, n, 0) : NULL;
-    free(text);
-    yyjson_mut_doc *d = doc != NULL ? yyjson_doc_mut_copy(doc, NULL) : NULL;
-    yyjson_doc_free(doc);
-    return d;
-}
-
-/* The app's model registry as a message for the core: the file with "kind" and "now" added; NULL without one. */
-static char *registry_message(const char *path)
-{
-    int missing;
-    yyjson_mut_doc *d = read_json(path, &missing);
-    if (missing) {
-        fprintf(stderr, "%sno model registry at %s: only what model files say about themselves%s\n", NOTE, path, PLAIN);
-        return NULL;
-    }
-    yyjson_mut_val *root = d != NULL ? yyjson_mut_doc_get_root(d) : NULL;
-    if (root == NULL || !yyjson_mut_is_obj(root)) {
-        fprintf(stderr, "helper: the model registry %s is not a JSON object; it is not used\n", path);
-        yyjson_mut_doc_free(d);
-        return NULL;
-    }
-    yyjson_mut_obj_remove_key(root, "kind");
-    yyjson_mut_obj_remove_key(root, "now");
-    yyjson_mut_obj_add_str(d, root, "kind", "registry");
-    return finish(d, root);
-}
-
-/* Shows the line just typed again in the command color, over the blue it was typed in. */
-static void repaint_command(const char *line)
-{
-    if (*COMMAND == '\0' || !platform_stdin_is_terminal())
-        return;
-    size_t cols = (size_t)platform_columns();
-    size_t rows = (2 + strlen(line) + cols - 1) / cols;   /* the prompt is 2 columns wide */
-    printf("\033[%zuA\r\033[J%s›%s %s%s%s\n", rows ? rows : 1, BOLD, PLAIN, COMMAND, line, PLAIN);
-}
-
-/* ---- settings, and what the model remembers: /memory, /forget, /remember ---- */
-
-/* The settings kept from earlier sessions, for the core at the start: the whole file as it is (null when it could
- * not be read), for the core to take what it knows. NULL when there is no file. */
-static char *settings_message(const char *path)
-{
-    int missing = 1;
-    yyjson_mut_doc *file = path != NULL ? read_json(path, &missing) : NULL;
-    char *out = NULL;
-    if (!missing) {
-        yyjson_mut_val *root;
-        yyjson_mut_doc *d = message("settings", &root);
-        yyjson_mut_val *all = file != NULL ? yyjson_mut_doc_get_root(file) : NULL;
-        yyjson_mut_obj_add_val(d, root, "settings", all != NULL ? yyjson_mut_val_mut_copy(d, all) : yyjson_mut_null(d));
-        out = finish(d, root);
-    }
-    yyjson_mut_doc_free(file);
-    return out;
-}
-
-/* The core asked to keep a setting for later sessions: it goes in the settings file, beside the others there. */
-static void save_setting(shell *sh, yyjson_val *effect)
-{
-    const char *key = str_of(effect, "key");
-    yyjson_val *value = yyjson_obj_get(effect, "value");
-    if (sh->settings_path == NULL || key[0] == '\0' || value == NULL)
-        return;
-    int missing;
-    yyjson_mut_doc *d = read_json(sh->settings_path, &missing);
-    yyjson_mut_val *root = d != NULL ? yyjson_mut_doc_get_root(d) : NULL;
-    if (!missing && (root == NULL || !yyjson_mut_is_obj(root))) {   /* never write over what could not be read */
-        yyjson_mut_doc_free(d);
-        printf("%scould not save this setting: %s is not a JSON object, and is left as it is for you to fix; the "
-               "setting holds until you quit%s\n", NOTE, sh->settings_path, PLAIN);
-        return;
-    }
-    if (root == NULL) {
-        yyjson_mut_doc_free(d);
-        d = yyjson_mut_doc_new(NULL);
-        root = d != NULL ? yyjson_mut_obj(d) : NULL;
-        if (d != NULL && root != NULL)
-            yyjson_mut_doc_set_root(d, root);
-    }
-    int ok = 0;
-    if (root != NULL) {
-        yyjson_mut_obj_remove_key(root, key);
-        yyjson_mut_val *k = yyjson_mut_strcpy(d, key), *v = yyjson_val_mut_copy(d, value);
-        size_t n = 0;
-        char *text = k != NULL && v != NULL && yyjson_mut_obj_add(root, k, v)
-                         ? yyjson_mut_write(d, YYJSON_WRITE_PRETTY, &n) : NULL;
-        FILE *f = text != NULL ? fopen(sh->settings_path, "wb") : NULL;
-        ok = f != NULL && fwrite(text, 1, n, f) == n && fputc('\n', f) != EOF;
-        if (f != NULL && fclose(f) != 0)
-            ok = 0;
-        free(text);
-    }
-    yyjson_mut_doc_free(d);
-    if (!ok)
-        printf("%scould not save this setting in %s: it holds until you quit%s\n", NOTE, sh->settings_path, PLAIN);
-}
-
-/* "/memory" and "/tools" with what the user typed after them, if anything, for the core to judge and to answer. */
-static int setting_command(shell *sh, helper_core *core, char *line, const char *kind, const char *field)
-{
-    const char *arg = argument(line);
-    yyjson_mut_val *root;
-    yyjson_mut_doc *d = message(kind, &root);
-    if (arg[0] != '\0')
-        yyjson_mut_obj_add_strcpy(d, root, field, arg);
-    return push(&sh->q, finish(d, root)) && drain(sh, core);
-}
-
-/* "/new": the conversation ends (the core forgets it, and has the model's cache emptied), and the screen and its
- * scrollback are wiped, so it starts from nothing. */
-static int new_command(shell *sh, helper_core *core)
-{
-    yyjson_mut_val *root;
-    yyjson_mut_doc *d = message("end_run", &root);
-    yyjson_mut_obj_add_str(d, root, "run", "main");
-    int ok = push(&sh->q, finish(d, root)) && drain(sh, core);
-    if (ok && screen)
-        printf("\033[H\033[2J\033[3J");
-    return ok;
-}
-
-/* "/forget" and "/remember": for the conversation, which is the run "main". */
-static int run_command(shell *sh, helper_core *core, const char *kind)
-{
-    yyjson_mut_val *root;
-    yyjson_mut_doc *d = message(kind, &root);
-    yyjson_mut_obj_add_str(d, root, "run", "main");
-    return push(&sh->q, finish(d, root)) && drain(sh, core);
-}
-
-/* One /help entry: the command, then what it does, wrapped to the terminal's width and kept in its own column, so
- * every line of a description starts under the first. In the description, `/memory 0` marks a command: shown in
- * the command color, never broken across lines. */
-static void help_entry(const char *name, const char *text)
-{
-    enum { NAME_WIDTH = 15, LEAST = 24 };
-    int cols = platform_columns(), width = cols - NAME_WIDTH - 1;
-    int indent = NAME_WIDTH;
-    printf("%s%s%s", COMMAND, name, PLAIN);
-    int used = (int)strlen(name);
-    if (width < LEAST) {   /* too narrow for two columns: the description goes under the name, indented a little */
-        indent = 4;
-        width = cols - indent - 1 > LEAST ? cols - indent - 1 : LEAST;
-        printf("\n%*s", indent, "");
-    } else if (used >= NAME_WIDTH) {
-        printf("\n%*s", indent, "");
-    } else {
-        printf("%*s", NAME_WIDTH - used, "");
-    }
-    int column = 0;
-    const char *p = text;
-    while (*p) {
-        while (*p == ' ')
-            p++;
-        if (*p == '\0')
-            break;
-        /* a word, or a `marked` span with its spaces, as one piece; its length on screen leaves out the marks */
-        const char *start = p;
-        int length = 0;
-        if (*p == '`') {
-            for (p++; *p && *p != '`'; p++)
-                length++;
-            if (*p == '`')
-                p++;
-            while (*p && *p != ' ') {   /* punctuation right after the span */
-                p++;
-                length++;
-            }
-        } else {
-            for (; *p && *p != ' '; p++)
-                length++;
-        }
-        if (column > 0 && column + 1 + length > width) {
-            printf("\n%*s", indent, "");
-            column = 0;
-        } else if (column > 0) {
-            putchar(' ');
-            column++;
-        }
-        column += length;
-        for (const char *q = start; q < p; q++) {
-            if (*q != '`') {
-                putchar(*q);
-                continue;
-            }
-            const char *close = strchr(q + 1, '`');
-            if (close == NULL || close > p)
-                continue;
-            printf("%s%.*s%s", COMMAND, (int)(close - q - 1), q + 1, PLAIN);
-            q = close;
-        }
-    }
-    putchar('\n');
-}
-
-static void help(void)
-{
-    help_entry("/help", "this list");
-    help_entry("/memory N", "send the model only your new message and the last N exchanges (a question and its "
-                            "answer). `/memory 0` sends only the new message, `/memory auto` as much as fits. "
-                            "Kept for later sessions; `/memory` alone shows it.");
-    help_entry("/tools", "list the tools the model is offered. `/tools off` stops offering them, which makes "
-                         "each request smaller; `/tools on` brings them back. Kept for later sessions.");
-    help_entry("/new", "start a new conversation: the old one is gone for good, from the model's memory too, and "
-                       "the screen is cleared");
-    help_entry("/forget", "the model forgets the conversation so far");
-    help_entry("/remember", "it remembers it again, as much as fits");
-    help_entry("/quit", "quit; so do `/exit`, `quit`, `exit`, an empty line and `Ctrl-D`");
-    help_entry("Ctrl-C", "stop a reply; a second one quits");
 }
 
 int chat_main(helper_core *core, const char *models_dir, const char *registry_path, const char *settings_path,
@@ -942,28 +503,7 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
         if (is_quit(line))
             break;
         if (is_command(line)) {
-            if (words_in(line) > 2)
-                printf("%sa command takes at most one word after it; %s/help%s%s lists them%s\n", NOTE, COMMAND, PLAIN,
-                       NOTE, PLAIN);
-            else if (words_in(line) == 2 && (names(line, "/help") || names(line, "/new") || names(line, "/forget")
-                                             || names(line, "/remember") || names(line, "/quit") || names(line, "/exit"))) {
-                char word[16];
-                sscanf(line, " %15s", word);
-                printf("%s%s%s%s takes nothing after it%s\n", COMMAND, word, PLAIN, NOTE, PLAIN);
-            } else if (is_word(line, "/help"))
-                help();
-            else if (names(line, "/memory"))
-                ok = setting_command(&sh, core, line, "memory", "exchanges");
-            else if (names(line, "/tools"))
-                ok = setting_command(&sh, core, line, "tools", "state");
-            else if (is_word(line, "/new"))
-                ok = new_command(&sh, core);
-            else if (is_word(line, "/forget"))
-                ok = run_command(&sh, core, "forget");
-            else if (is_word(line, "/remember"))
-                ok = run_command(&sh, core, "remember");
-            else
-                printf("%sno such command; %s/help%s%s lists them%s\n", NOTE, COMMAND, PLAIN, NOTE, PLAIN);
+            ok = command(&sh, core, line);
             continue;
         }
         d = message("user_said", &root);

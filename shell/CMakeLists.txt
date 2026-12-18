@@ -39,7 +39,8 @@ if(WIN32)
 else()
     set(PLATFORM_SRC ${ROOT}/shell/platform_posix.c)
 endif()
-add_executable(helper ${ROOT}/shell/cli.c ${ROOT}/shell/chat_mode.c ${ROOT}/shell/markup.c ${ROOT}/shell/tools.c
+add_executable(helper ${ROOT}/shell/cli.c ${ROOT}/shell/chat_mode.c ${ROOT}/shell/commands.c ${ROOT}/shell/messages.c
+    ${ROOT}/shell/screen.c ${ROOT}/shell/settings.c ${ROOT}/shell/markup.c ${ROOT}/shell/tools.c
                ${PLATFORM_SRC} ${ROOT}/shell/model.cpp)
 target_compile_definitions(helper PRIVATE HELPER_CHAT)
 target_include_directories(helper PRIVATE ${ROOT}/shell)

@@ -32,7 +32,7 @@ LIB := $(BUILD)/libhelpercore.a
 BIN := $(BUILD)/helper$(EXE)
 # The chat mode as it is, on a fake model (shell/fake_model.c) instead of llama.cpp: fast, and no model needed.
 FAKE := $(BUILD)/helper-fake$(EXE)
-SHELL_SRC := shell/cli.c shell/chat_mode.c shell/markup.c shell/tools.c shell/fake_model.c shell/platform_$(PLATFORM).c
+SHELL_SRC := shell/cli.c shell/chat_mode.c shell/commands.c shell/messages.c shell/screen.c shell/settings.c shell/markup.c shell/tools.c shell/fake_model.c shell/platform_$(PLATFORM).c
 
 all: $(LIB) $(BIN)
 
