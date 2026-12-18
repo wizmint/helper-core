@@ -8,7 +8,7 @@
 [1m›[0m [38;5;75m[0m[2mno such command; [33m/help[0m[2m lists them[0m
 
 [1m›[0m [38;5;75m[0m[fake] call: 1 turns, 2 tools, think 0, max_tokens 1024, sampling 0.7 0.8 20 0.02 1.5
-A [1;97mmagnetar[1;97m[22;39m is a *very* magnetic [1;97mneutron star[22;39m.
+A [1;97mmagnetar[22;39m is a [3mvery[23m magnetic [1;97mneutron star[22;39m.
 
 [1m›[0m [38;5;75m[0m[fake] call: 3 turns, 2 tools, think 0, max_tokens 1024, sampling 0.7 0.8 20 0.02 1.5
 Unclosed [1;97mbold[22;39m

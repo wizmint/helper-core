@@ -33,7 +33,7 @@ add_library(helpercore STATIC
 target_include_directories(helpercore PUBLIC ${ROOT}/include ${ROOT}/vendor/yyjson PRIVATE ${ROOT}/src)
 target_compile_definitions(helpercore PUBLIC ${YYJSON_FLAGS})
 
-add_executable(helper ${ROOT}/shell/cli.c ${ROOT}/shell/chat_mode.c ${ROOT}/shell/tools.c ${ROOT}/shell/model.cpp)
+add_executable(helper ${ROOT}/shell/cli.c ${ROOT}/shell/chat_mode.c ${ROOT}/shell/markup.c ${ROOT}/shell/tools.c ${ROOT}/shell/model.cpp)
 target_compile_definitions(helper PRIVATE HELPER_CHAT)
 target_include_directories(helper PRIVATE ${ROOT}/shell)
 target_link_libraries(helper PRIVATE helpercore llama-common)   # llama.cpp brings libm

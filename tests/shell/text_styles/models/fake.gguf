@@ -1,0 +1,40 @@
+{
+ "bytes": 1000000,
+ "ctx_max": 32768,
+ "replies": [
+  {
+   "text": [
+    "Some *ital",
+    "ic*, some _under",
+    "lined_, some `co",
+    "de`, ",
+    "and *",
+    "**both***."
+   ]
+  },
+  {
+   "text": [
+    "2 * 3 = 6, and 2*3*4 = 24.\n",
+    "* a bullet\n",
+    "Call my_func_name or __init__ here."
+   ]
+  },
+  {
+   "text": [
+    "Use `a*b*c` or `x_y_`.\n",
+    "```\nprint(\"**hi**\")\n```\n",
+    "Open `code"
+   ]
+  },
+  {
+   "reasoning": [
+    "I should *stress* ",
+    "**one** thing: `x",
+    "y`."
+   ],
+   "text": [
+    "Done."
+   ]
+  }
+ ]
+}

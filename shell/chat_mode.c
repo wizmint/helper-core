@@ -11,6 +11,7 @@
  * stopped, so it is not sent as new questions. /help lists the commands.
  *
  * Colors: what the user types is blue, commands yellow, the model's reasoning dark grey, the shell's own notes dim.
+ * The model's **bold**, *italic*, _underline_ and `code` are shown as styles (markup.c).
  * None when the output is not a terminal (unless CLICOLOR_FORCE is set) or NO_COLOR is set (no-color.org).
  */
 #include "chat_mode.h"
@@ -35,6 +36,7 @@
 #endif
 
 #include "helper_core.h"
+#include "markup.h"
 #include "model.h"
 #include "tools.h"
 #include "yyjson.h"
@@ -43,8 +45,10 @@ static volatile sig_atomic_t interrupted, generating;
 
 /* The colors, as terminal escapes; all "" without color (use_colors). 256-color codes: 75 is a light sky blue, 242 a
  * dark grey that still reads on a black background. */
-static const char *STRONG = "", *UNSTRONG = "";   /* **bold** in a reply: bold white, and back */
-static const char *THICK = "", *UNTHICK = "";     /* **bold** in reasoning: bold, in its own color */
+/* Markdown emphasis (markup.h): in a reply, bold is also white; in reasoning everything keeps its grey, and the
+ * shell resets the color after each piece. `code` is on a dark grey background in both. */
+static markup_style REPLY_STYLE = { "", "", "", "", "", "", "", "", false };
+static markup_style REASONING_STYLE = { "", "", "", "", "", "", "", "", true };
 static const char *YOU = "", *COMMAND = "", *REASONING = "", *NOTE = "", *BOLD = "", *PLAIN = "";
 static volatile sig_atomic_t colored;   /* the terminal may be in a color now: put it back before quitting */
 
@@ -59,10 +63,10 @@ static void use_colors(void)
     if (no != NULL && *no != '\0')
         return;
 #endif
-    THICK = "\033[1m";
-    UNTHICK = "\033[22m";
-    STRONG = "\033[1;97m";
-    UNSTRONG = "\033[22;39m";
+    REPLY_STYLE = (markup_style){ "\033[1;97m", "\033[22;39m", "\033[3m", "\033[23m", "\033[4m", "\033[24m",
+                                  "\033[48;5;236m", "\033[49m", false };
+    REASONING_STYLE = (markup_style){ "\033[1m", "\033[22m", "\033[3m", "\033[23m", "\033[4m", "\033[24m",
+                                      "\033[48;5;236m", "\033[49m", true };
     YOU = "\033[38;5;75m";
     COMMAND = "\033[33m";
     REASONING = "\033[38;5;242m";
@@ -286,12 +290,6 @@ static const char *not_shown(text_buf *b, const char *text)
     return text;
 }
 
-/* Where a stream of text is in its **bold**: a "*" held back (it may start a "**"), and inside a bold part. */
-typedef struct {
-    int star;
-    int bold;
-} markup;
-
 typedef struct {
     queue q;
     FILE *log;
@@ -302,7 +300,7 @@ typedef struct {
     /* What the model call under way has already put on the screen, so the finished reply is not shown twice. */
     text_buf streamed_reasoning, streamed_text;
     int counting;   /* the token count is on the screen's last line */
-    markup reply_marks, reasoning_marks;   /* where the reply and its reasoning are in their **bold** */
+    markup reply_marks, reasoning_marks;   /* where the reply and its reasoning are in their styles */
     int stopped;    /* the last reply was stopped */
 } shell;
 
@@ -454,62 +452,23 @@ static void load(shell *sh, yyjson_val *effect)
     push(&sh->q, finish(d, root));
 }
 
-/* A piece of text with its **bold** shown by `on` and `off` instead of by the asterisks: bold white in a reply, bold
- * in reasoning. A "*" at the end of a piece is held until the next one says whether it starts a "**". Without
- * colors, the text as it is. */
-static void print_marked(markup *m, const char *text, const char *on, const char *off)
-{
-    if (*on == '\0') {
-        fputs(text, stdout);
-        return;
-    }
-    if (m->bold)
-        fputs(on, stdout);   /* the piece before ended with a reset */
-    for (const char *p = text; *p; p++) {
-        if (*p != '*') {
-            if (m->star)
-                putchar('*');
-            m->star = 0;
-            putchar(*p);
-        } else if (!m->star) {
-            m->star = 1;
-        } else {
-            m->star = 0;
-            m->bold = !m->bold;
-            fputs(m->bold ? on : off, stdout);
-        }
-    }
-}
-
-/* The end of a stream: show a "*" still held, and end bold an unclosed "**" began. Nothing when neither. */
-static void end_marked(markup *m, const char *off)
-{
-    if (!m->star && !m->bold)
-        return;
-    if (m->star)
-        putchar('*');
-    if (m->bold)
-        fputs(off, stdout);
-    m->star = m->bold = 0;
-}
-
 static void print_reply(shell *sh, const char *text)
 {
-    print_marked(&sh->reply_marks, text, STRONG, UNSTRONG);
+    markup_print(&sh->reply_marks, text, &REPLY_STYLE, stdout);
 }
 
 static void print_reasoning(shell *sh, const char *text)
 {
     fputs(REASONING, stdout);
-    print_marked(&sh->reasoning_marks, text, THICK, UNTHICK);
+    markup_print(&sh->reasoning_marks, text, &REASONING_STYLE, stdout);
 }
 
 static void end_reasoning(shell *sh)
 {
-    if (!sh->reasoning_marks.star && !sh->reasoning_marks.bold)
+    if (!markup_pending(&sh->reasoning_marks))
         return;
     fputs(REASONING, stdout);
-    end_marked(&sh->reasoning_marks, UNTHICK);
+    markup_end(&sh->reasoning_marks, &REASONING_STYLE, stdout);
     fputs(PLAIN, stdout);
 }
 
@@ -566,7 +525,7 @@ static void call(shell *sh, yyjson_val *effect)
         fputs("\r\033[K", stderr);
     sh->counting = 0;
     end_reasoning(sh);   /* before the line ends, so no style runs on past it */
-    end_marked(&sh->reply_marks, UNSTRONG);
+    markup_end(&sh->reply_marks, &REPLY_STYLE, stdout);
     if (sh->streamed_reasoning.n > 0 || sh->streamed_text.n > 0)
         printf("\n");
 
@@ -640,7 +599,7 @@ static void show(shell *sh, yyjson_val *effect)
             }
         }
         end_reasoning(sh);
-        end_marked(&sh->reply_marks, UNSTRONG);
+        markup_end(&sh->reply_marks, &REPLY_STYLE, stdout);
         if (newline)
             putchar('\n');
     } else if (strcmp(event, "tool_started") == 0) {
