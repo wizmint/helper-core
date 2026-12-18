@@ -3,8 +3,12 @@
  *   helper chat [--config FILE] [--models DIR] [--log FILE] [--think]
  *
  * The shell does what the core's effects say and decides nothing: it reads the hardware and the model files, loads
- * the model the core picks, runs the model and the tools, and prints. Ctrl-C stops a turn; at the prompt it quits,
- * as does an empty input. With --log, the session is recorded and `helper replay` runs it back.
+ * the model the core picks, runs the model and the tools, and prints. With --log, the session is recorded and
+ * `helper replay` runs it back.
+ *
+ * Ctrl-C stops a reply, and a second one before it has stopped quits at once. At the prompt, Ctrl-C, Ctrl-D, an
+ * empty line, /quit, /exit, quit or exit quits. What was typed while a reply ran is dropped when the reply is
+ * stopped, so it is not sent as new questions.
  */
 #include "chat_mode.h"
 
@@ -20,7 +24,9 @@
 #include <sys/sysctl.h>
 #elif defined(_WIN32)
 #include <windows.h>
-#else
+#endif
+#ifndef _WIN32
+#include <termios.h>
 #include <unistd.h>
 #endif
 
@@ -29,15 +35,52 @@
 #include "tools.h"
 #include "yyjson.h"
 
-static volatile sig_atomic_t interrupted;
+static volatile sig_atomic_t interrupted, generating;
 
+/* While a reply is generated, the first Ctrl-C asks it to stop; any other Ctrl-C quits at once. Deciding here, with
+ * no flag for the prompt to clear, leaves no moment in which a press is lost. The log is written line by line, so
+ * nothing recorded is lost by quitting this way. */
 static void on_interrupt(int sig)
 {
-    (void)sig;
+    if (!generating || interrupted)
+        _Exit(130);
     interrupted = 1;
+#ifdef _WIN32
+    signal(sig, on_interrupt);   /* Windows puts the default back after each signal */
+#else
+    (void)sig;
+#endif
 }
 
-/* Ctrl-C interrupts a blocked read instead of restarting it, so it can quit at the prompt. */
+static int is_quit(const char *line)
+{
+    static const char *words[] = { "/quit", "/exit", "quit", "exit" };
+    for (size_t i = 0; i < sizeof words / sizeof *words; i++) {
+        const char *w = words[i], *p = line;
+        while (*p == ' ' || *p == '\t')
+            p++;
+        while (*w && (*p == *w || (*p >= 'A' && *p <= 'Z' && *p - 'A' + 'a' == *w))) {
+            p++;
+            w++;
+        }
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (*w == '\0' && *p == '\0')
+            return 1;
+    }
+    return 0;
+}
+
+/* Drops what was typed in the terminal and not read yet. */
+static void drop_typed_ahead(void)
+{
+#ifndef _WIN32
+    if (isatty(STDIN_FILENO))
+        tcflush(STDIN_FILENO, TCIFLUSH);
+#endif
+}
+
+/* Ctrl-C goes to on_interrupt. */
 static void catch_interrupts(void)
 {
 #ifdef _WIN32
@@ -188,6 +231,7 @@ typedef struct {
     /* What the model call under way has already put on the screen, so the finished reply is not shown twice. */
     text_buf streamed_reasoning, streamed_text;
     int counting;   /* the token count is on the screen's last line */
+    int stopped;    /* the last reply was stopped */
 } shell;
 
 static const char *str_of(yyjson_val *obj, const char *key)
@@ -294,9 +338,13 @@ static void call(shell *sh, yyjson_val *effect)
     sh->streamed_reasoning.n = sh->streamed_text.n = 0;
     if (sh->model == NULL)
         snprintf(err, sizeof err, "no model is loaded");
-    else if (request != NULL)
+    else if (request != NULL) {
+        interrupted = 0;
+        generating = 1;
         status = model_generate(sh->model, request, (int)yyjson_get_int(yyjson_obj_get(effect, "max_tokens")),
                                 sh->think, &interrupted, progress, sh, &reply, err, sizeof err);
+        generating = 0;
+    }
     free(request);
     if (sh->counting)
         fputs("\r\033[K", stderr);
@@ -307,7 +355,7 @@ static void call(shell *sh, yyjson_val *effect)
     yyjson_mut_val *root;
     yyjson_mut_doc *d;
     if (status == GENERATE_STOPPED) {
-        interrupted = 0;
+        sh->stopped = 1;
         d = message("stop", &root);
         yyjson_mut_obj_add_strcpy(d, root, "run", run);
     } else if (status == GENERATE_FAILED) {
@@ -375,7 +423,7 @@ static void show(shell *sh, yyjson_val *effect)
     } else if (strcmp(event, "loading") == 0) {
         printf("\033[2mloading %s…\033[0m\n", str_of(effect, "model"));
     } else if (strcmp(event, "ready") == 0) {
-        printf("\033[2mready: %s. Ctrl-C stops a reply; an empty line or Ctrl-C here quits.\033[0m\n",
+        printf("\033[2mready: %s. Ctrl-C stops a reply; /quit or an empty line quits.\033[0m\n",
                str_of(effect, "model"));
     } else if (strcmp(event, "stopped") == 0) {
         printf("\033[2m(stopped)\033[0m\n");
@@ -452,15 +500,17 @@ int chat_main(helper_core *core, const char *models_dir, FILE *log, int think)
     }
     char line[8192];
     while (ok) {
-        interrupted = 0;
+        if (sh.stopped)
+            drop_typed_ahead();
+        sh.stopped = 0;
         printf("\n\033[1m›\033[0m ");
         fflush(stdout);
-        if (fgets(line, sizeof line, stdin) == NULL || interrupted)
+        if (fgets(line, sizeof line, stdin) == NULL)
             break;
         size_t n = strlen(line);
         while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
             line[--n] = '\0';
-        if (n == 0)
+        if (n == 0 || is_quit(line))
             break;
         d = message("user_said", &root);
         yyjson_mut_obj_add_str(d, root, "run", "main");
