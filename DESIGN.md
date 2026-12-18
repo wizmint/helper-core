@@ -9,9 +9,9 @@ model, call it, run a tool, save, show something) it returns as data for the pla
 ## 1. Goals
 
 - **Bare and small.** Plain C (C11), on top of llama.cpp. No framework, no runtime, no dependency beyond llama.cpp
-  and one small JSON library. Version 0 is about 2,000 lines; the full orchestration about 3,500.
+  and one small JSON library. The core is about 2,750 lines today (`src`, `include`); the full orchestration about 3,500.
 - **Runs everywhere.** iOS and iPadOS, macOS, Windows, Linux, Android: the same core on all of them.
-- **Cannot be disturbed by side effects.** The core performs no I/O of any kind. CI enforces it (section 9).
+- **Cannot be disturbed by side effects.** The core performs no I/O of any kind. `make check` proves it on every build (section 9).
 - **Grows by adding, never by rebuilding.** Every later feature is new message kinds, new effect kinds and new
   cases in `update`. The interface, the existing cases, the shells and saved data never change for it (section 6).
 - **Open source under the MIT licence,** as llama.cpp is. The core and its terminal shell are public. Graphical
@@ -85,8 +85,8 @@ C without crashes, by rule:
   input.
 - **One owner per allocation crossing the interface:** whatever `helper_core_send` returns, the caller frees
   with `helper_core_free_str`.
-- **Checked in CI:** AddressSanitizer and UndefinedBehaviorSanitizer on every test, fuzzing through the public
-  interface, warnings as errors (section 9).
+- **Checked:** AddressSanitizer and UndefinedBehaviorSanitizer on every test, and warnings as errors. Fuzzing
+  through the public interface is written but has not run yet (section 9).
 
 ## 5. What is where
 
@@ -234,10 +234,15 @@ the terminal shell (section 12), which comes before any other shell. **It define
 | A learning loop | pure decisions on what to learn, when, and whether the result is better; training is a long-running effect; switching to a new adapter waits for the user's approval |
 | Vision, files, images in results | content parts (rule 2) |
 
-## 9. Checks (CI on every push: macOS, Linux, Windows)
+## 9. Checks
+
+**Where this stands:** everything below except fuzzing runs today, by hand, on macOS (`make test`, `make sanitize`,
+`make check`). CI is written (macOS, Linux, Windows on every push) but not running yet: it needs GitHub's `workflow`
+permission for the repository. Until it runs, Linux and Windows are untested, and the Windows platform file has never
+been compiled.
 
 - **No side effects, by symbol** (`make check`, `tools/check_symbols.sh`). It lists every symbol the compiled objects
-  need from elsewhere. The pure core (`arena`, `plan`, `update`) may use only memory copying and the compiler's stack
+  need from elsewhere. The pure core (`arena`, `plan`, `registry`, `compact`, `update`) may use only memory copying and the compiler's stack
   checks: no I/O, clock, threads, randomness or `malloc`. The boundary (`codec`, `abi`, the vendored yyjson built
   without its file functions) may also allocate memory, and nothing else.
 - **Sessions as tests** (`make test`). Each file in `tests/cases` is a session of messages with comments; the
@@ -246,8 +251,10 @@ the terminal shell (section 12), which comes before any other shell. **It define
   turns, parallel calls finishing out of order, Stop at each stage with late results, bad input, a model repeating
   itself and the context cut.
 - **Sanitizers** (`make sanitize`): the same tests under AddressSanitizer and UndefinedBehaviorSanitizer.
-- **Fuzzing** (`make fuzz`, Linux CI): arbitrary bytes through the public interface, one message per line, starting
-  from the test sessions.
+- **Fuzzing** (`make fuzz`, meant for Linux CI): arbitrary bytes through the public interface, one message per line,
+  starting from the test sessions. **Not run yet.** The target is written (`fuzz/fuzz_send.c`), but Apple's clang has
+  no libFuzzer and CI is not running. Until it runs, the core is checked only against the inputs the sessions above
+  were written with, so this is the largest gap in its proof.
 - Warnings as errors.
 
 ## 10. The model plan
@@ -277,8 +284,9 @@ It has three modes:
 - **`chat`** (`make chat`): talk to a real model through llama.cpp, with the clock and the calculator as tools.
   Replies show as they are generated: the shell displays the text so far, and the core still decides on the finished
   reply alone. Ctrl-C stops a reply (a second one quits, and what was typed meanwhile is dropped); `/quit`, `exit`, an empty
-  line or Ctrl-D quits. `--log` records the session for `replay`; `--think` lets reasoning models reason. Later:
-  `/feedback <signal>`, `/state` (print the core's state), `/tools`, `/model`.  `--registry FILE` uses another model registry than `registry/models.json` beside the build.
+  line or Ctrl-D quits. `--log` records the session for `replay`; `--think` lets reasoning models reason. Commands:
+  `/help`, `/memory`, `/tools`, `/new`, `/forget`, `/remember` (sections 7 and 8 say what they do). Later:
+  `/feedback <signal>`, `/state` (print the core's state), `/model`.  `--registry FILE` uses another model registry than `registry/models.json` beside the build.
 - **`drive`**: read messages as JSON lines from a file or stdin and print each effect as a JSON line. This tests the
   core with no model at all, and it is how the tests and the fuzzer drive it. A scripted fake model (replies, tool
   calls, broken output, errors) exercises every path, Stop at every stage included.
@@ -289,7 +297,7 @@ It has three modes:
 between systems (listing a folder, the RAM, whether it talks to a terminal and how wide it is, Ctrl-C, the console's
 UTF-8 and colors on Windows) is behind `shell/platform.h`, with one file for POSIX systems and one for Windows; the
 rest of the shell has no system-specific code. A feature is written once and is on every system, and the same test
-sessions, byte for byte, check it on each in CI.
+sessions, byte for byte, are to check it on each once CI runs; until then only the POSIX side is tested (section 9).
 
 **The shell is tested too, without a model.** `shell/fake_model.c` implements the same interface as the llama.cpp
 code (`shell/model.h`) from a script: a fake model file is JSON naming its replies, streamed in pieces, with tool
@@ -299,8 +307,13 @@ well under a second. Only `model.cpp` itself is left to trying with a real model
 
 **It builds on an Intel Mac with no Xcode:** the core and the terminal shell need only clang and make, which the
 command-line tools include. llama.cpp's build needs CMake (Homebrew). Inference there is CPU-only, so a model of
-about 1B parameters is slow but real, which is enough to check the loop end to end. CI builds and tests the same on
-macOS, Linux and Windows.
+about 1B parameters is slow but real, which is enough to check the loop end to end. CI is to build and test the same
+on macOS, Linux and Windows; it is not running yet (section 9).
+
+**The chat's files, by job.** `shell/chat_mode.c` runs the conversation and the effects that do work (loading and
+calling the model, tools); `commands.c` recognises commands and passes them to the core; `screen.c` holds the colors
+and the drawing (the wrapped `/help`, clearing); `messages.c` builds the JSON for the core and reads its effects;
+`settings.c` reads and writes the files the shell keeps for the core. `chat.h` is what they share.
 
 ## 13. Open questions
 
