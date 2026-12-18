@@ -284,7 +284,7 @@ static bool get_registry(reader *r, yyjson_val *obj, message *m)
         return fail(r, "models");
     size_t count = yyjson_arr_size(arr);
     if (count > CORE_MAX_REGISTRY)
-        count = CORE_MAX_REGISTRY;
+        return fail(r, "models (more than the core takes)");
     m->nregistry = 0;
     if (count == 0)
         return true;
@@ -314,7 +314,7 @@ static bool get_models(reader *r, yyjson_val *obj, message *m)
         return fail(r, "models");
     size_t count = yyjson_arr_size(arr);
     if (count > CORE_MAX_MODELS)
-        count = CORE_MAX_MODELS;
+        return fail(r, "models (more than the core takes)");
     m->nmodels = 0;
     if (count == 0)
         return true;
@@ -354,6 +354,7 @@ static const struct {
     { "stop", MSG_STOP },
     { "feedback", MSG_FEEDBACK },
     { "registry", MSG_REGISTRY },
+    { "end_run", MSG_END_RUN },
 };
 
 static bool decode_fields(reader *r, yyjson_val *root, message *m)
@@ -385,6 +386,7 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
         return get_str(r, root, "run", true, &m->run) && get_u64(r, root, "re", true, &m->re)
             && get_parts(r, root, &m->content) && get_bool(r, root, "ok", true, &m->ok);
     case MSG_STOP:
+    case MSG_END_RUN:
         return get_str(r, root, "run", true, &m->run);
     case MSG_REGISTRY:
         return get_registry(r, root, m);

@@ -31,6 +31,10 @@ HELPER_CORE_API helper_core *helper_core_new(const char *config_json, const char
  * cannot be read gets an "error" effect and changes nothing. NULL only when no memory at all is left. */
 HELPER_CORE_API char *helper_core_send(helper_core *core, const char *message_json);
 
+/* Gives back the memory the core no longer uses, now. The core also does this by itself as it grows; a shell can
+ * call it at a quiet moment, such as after a turn. False when there was not enough memory to do it: nothing changed. */
+HELPER_CORE_API int helper_core_compact(helper_core *core);
+
 /* Frees what helper_core_send returned. */
 HELPER_CORE_API void helper_core_free_str(char *text);
 

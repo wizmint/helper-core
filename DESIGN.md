@@ -71,8 +71,16 @@ C without crashes, by rule:
 - **Arenas.** The core never calls `malloc`; whoever makes an arena says where its blocks come from. There are two:
   the *keep* arena only grows and holds what states point at (turns, names), so an older state stays valid when a
   newer one is made from it; the *scratch* arena lives for one message and is given back whole when it is done. No
-  piece-by-piece `free`, so no use-after-free and no leaks on error paths. Version 0 never shrinks the keep arena;
-  dropping finished runs comes with conversations (section 8).
+  piece-by-piece `free`, so no use-after-free and no leaks on error paths.
+- **Compaction gives the keep arena back.** Over a long session most of the keep arena is dead: turns the context
+  no longer sends, replaced inventories, ended runs. When it grows to twice what was live last time (and past
+  4 MB), the core copies what the newest state uses into a fresh arena (`src/compact.c`, pure) and frees the old
+  one; `helper_core_compact` does it on demand. The copy is the same state, and the tests run every session
+  compacting after each message to prove the effects do not change. Ten thousand turns take the same 5 MB as one
+  thousand.
+- **Limits refuse, never cut.** Lists from the shell (models, the registry) are sized to what arrives, up to a
+  limit past which the message is refused with a reason; nothing is dropped silently. Runs are ended with
+  `end_run`, which frees their place.
 - **No bare C strings.** Text is a pointer and a length, bounds-checked where it is read. Model output is untrusted
   input.
 - **One owner per allocation crossing the interface:** whatever `helper_core_send` returns, the caller frees
@@ -130,7 +138,7 @@ These are the places where later features plug in. Version 0 builds all of them 
 | `user_said(run, parts, think)` | `call_model(run, role, slot, sampling, think, request)` |
 | `model_replied(run, parts, tool_calls, tokens)` | `run_tool(run, call)` |
 | `tool_finished(run, call, parts)` | `show(run, event)` |
-| `stop(run)` | `append_log(messages)` |
+| `stop(run)`, `end_run(run)` | `append_log(messages)` |
 | `feedback(run, item, signal)` | `error(message, reason)` |
 
 Every message carries `version`, `kind`, `run` (where it applies), `id` and `now`. Every effect carries `version`,

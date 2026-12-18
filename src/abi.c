@@ -5,13 +5,18 @@
 #include <stdlib.h>
 
 #include "codec.h"
+#include "compact.h"
 #include "update.h"
 
 enum { BLOCK = 64 * 1024 };
 
+/* The keep arena is compacted when it reaches twice what was live after the last time, and not below this. */
+static const size_t COMPACT_FLOOR = 4u << 20;
+
 struct helper_core {
     arena keep;
     core_state state;
+    size_t compact_at;
 };
 
 static void *grow(void *ctx, size_t size)
@@ -50,7 +55,27 @@ helper_core *helper_core_new(const char *config_json, const char **why)
         return NULL;
     }
     core_init(&c->state, &p);
+    c->compact_at = COMPACT_FLOOR;
     return c;
+}
+
+int helper_core_compact(helper_core *c)
+{
+    arena fresh;
+    arena_init(&fresh, grow, release, NULL, BLOCK);
+    core_state *next = malloc(sizeof *next);
+    if (next == NULL || !core_compact(&c->state, &fresh, next)) {
+        free(next);
+        arena_reset(&fresh);
+        return 0;
+    }
+    arena_reset(&c->keep);
+    c->keep = fresh;
+    c->state = *next;
+    free(next);
+    size_t live = arena_size(&c->keep);
+    c->compact_at = live > COMPACT_FLOOR / 2 ? 2 * live : COMPACT_FLOOR;
+    return 1;
 }
 
 static str joined(arena *a, const char *first, const char *second)
@@ -110,6 +135,8 @@ char *helper_core_send(helper_core *c, const char *message_json)
         out = encode_effects(&scratch, fx);
     }
     arena_reset(&scratch);
+    if (arena_size(&c->keep) > c->compact_at)
+        (void)helper_core_compact(c);   /* when it cannot, the core goes on as it was, and tries again later */
     if (out == NULL)
         out = copy_text("{\"effects\":[{\"v\":1,\"kind\":\"error\",\"reason\":\"out of memory\"}]}");
     return out;

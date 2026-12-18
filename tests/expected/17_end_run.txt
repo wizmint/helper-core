@@ -1,0 +1,152 @@
+# A run can be ended, which forgets it and frees its place: with sixteen runs open a seventeenth is refused,
+# and after ending one it is taken. Ending a busy run stops it first. Ending an unknown run does nothing.
+< {"v":1,"kind":"start","now":1000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"start","now":1000}}
+> {"v":1,"kind":"probe_hardware","id":1}
+< {"v":1,"kind":"hardware_detected","re":1,"ram":17179869184,"now":1001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"hardware_detected","re":1,"ram":17179869184,"now":1001}}
+< {"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"m","path":"m.gguf","bytes":1000000000,"ctx_max":32768}]}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"m","path":"m.gguf","bytes":1000000000,"ctx_max":32768}]}}
+> {"v":1,"kind":"load_model","id":2,"model":{"name":"m","path":"m.gguf","context":8192,"slots":1}}
+> {"v":1,"kind":"show","event":"loading","model":"m"}
+< {"v":1,"kind":"model_loaded","re":2,"now":1003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_loaded","re":2,"now":1003}}
+> {"v":1,"kind":"show","event":"ready","model":"m"}
+< {"v":1,"kind":"user_said","run":"r0","parts":[{"type":"text","text":"hi"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r0","parts":[{"type":"text","text":"hi"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":3,"run":"r0","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r0","re":3,"parts":[{"type":"text","text":"hello"}],"now":2100}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r0","re":3,"parts":[{"type":"text","text":"hello"}],"now":2100}}
+> {"v":1,"kind":"show","run":"r0","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r0","event":"done"}
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"hi"}],"now":2001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"hi"}],"now":2001}}
+> {"v":1,"kind":"call_model","id":4,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"hello"}],"now":2101}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"hello"}],"now":2101}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+< {"v":1,"kind":"user_said","run":"r2","parts":[{"type":"text","text":"hi"}],"now":2002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r2","parts":[{"type":"text","text":"hi"}],"now":2002}}
+> {"v":1,"kind":"call_model","id":5,"run":"r2","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r2","re":5,"parts":[{"type":"text","text":"hello"}],"now":2102}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r2","re":5,"parts":[{"type":"text","text":"hello"}],"now":2102}}
+> {"v":1,"kind":"show","run":"r2","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r2","event":"done"}
+< {"v":1,"kind":"user_said","run":"r3","parts":[{"type":"text","text":"hi"}],"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r3","parts":[{"type":"text","text":"hi"}],"now":2003}}
+> {"v":1,"kind":"call_model","id":6,"run":"r3","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r3","re":6,"parts":[{"type":"text","text":"hello"}],"now":2103}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r3","re":6,"parts":[{"type":"text","text":"hello"}],"now":2103}}
+> {"v":1,"kind":"show","run":"r3","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r3","event":"done"}
+< {"v":1,"kind":"user_said","run":"r4","parts":[{"type":"text","text":"hi"}],"now":2004}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r4","parts":[{"type":"text","text":"hi"}],"now":2004}}
+> {"v":1,"kind":"call_model","id":7,"run":"r4","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r4","re":7,"parts":[{"type":"text","text":"hello"}],"now":2104}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r4","re":7,"parts":[{"type":"text","text":"hello"}],"now":2104}}
+> {"v":1,"kind":"show","run":"r4","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r4","event":"done"}
+< {"v":1,"kind":"user_said","run":"r5","parts":[{"type":"text","text":"hi"}],"now":2005}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r5","parts":[{"type":"text","text":"hi"}],"now":2005}}
+> {"v":1,"kind":"call_model","id":8,"run":"r5","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r5","re":8,"parts":[{"type":"text","text":"hello"}],"now":2105}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r5","re":8,"parts":[{"type":"text","text":"hello"}],"now":2105}}
+> {"v":1,"kind":"show","run":"r5","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r5","event":"done"}
+< {"v":1,"kind":"user_said","run":"r6","parts":[{"type":"text","text":"hi"}],"now":2006}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r6","parts":[{"type":"text","text":"hi"}],"now":2006}}
+> {"v":1,"kind":"call_model","id":9,"run":"r6","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r6","re":9,"parts":[{"type":"text","text":"hello"}],"now":2106}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r6","re":9,"parts":[{"type":"text","text":"hello"}],"now":2106}}
+> {"v":1,"kind":"show","run":"r6","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r6","event":"done"}
+< {"v":1,"kind":"user_said","run":"r7","parts":[{"type":"text","text":"hi"}],"now":2007}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r7","parts":[{"type":"text","text":"hi"}],"now":2007}}
+> {"v":1,"kind":"call_model","id":10,"run":"r7","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r7","re":10,"parts":[{"type":"text","text":"hello"}],"now":2107}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r7","re":10,"parts":[{"type":"text","text":"hello"}],"now":2107}}
+> {"v":1,"kind":"show","run":"r7","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r7","event":"done"}
+< {"v":1,"kind":"user_said","run":"r8","parts":[{"type":"text","text":"hi"}],"now":2008}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r8","parts":[{"type":"text","text":"hi"}],"now":2008}}
+> {"v":1,"kind":"call_model","id":11,"run":"r8","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r8","re":11,"parts":[{"type":"text","text":"hello"}],"now":2108}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r8","re":11,"parts":[{"type":"text","text":"hello"}],"now":2108}}
+> {"v":1,"kind":"show","run":"r8","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r8","event":"done"}
+< {"v":1,"kind":"user_said","run":"r9","parts":[{"type":"text","text":"hi"}],"now":2009}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r9","parts":[{"type":"text","text":"hi"}],"now":2009}}
+> {"v":1,"kind":"call_model","id":12,"run":"r9","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r9","re":12,"parts":[{"type":"text","text":"hello"}],"now":2109}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r9","re":12,"parts":[{"type":"text","text":"hello"}],"now":2109}}
+> {"v":1,"kind":"show","run":"r9","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r9","event":"done"}
+< {"v":1,"kind":"user_said","run":"r10","parts":[{"type":"text","text":"hi"}],"now":2010}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r10","parts":[{"type":"text","text":"hi"}],"now":2010}}
+> {"v":1,"kind":"call_model","id":13,"run":"r10","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r10","re":13,"parts":[{"type":"text","text":"hello"}],"now":2110}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r10","re":13,"parts":[{"type":"text","text":"hello"}],"now":2110}}
+> {"v":1,"kind":"show","run":"r10","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r10","event":"done"}
+< {"v":1,"kind":"user_said","run":"r11","parts":[{"type":"text","text":"hi"}],"now":2011}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r11","parts":[{"type":"text","text":"hi"}],"now":2011}}
+> {"v":1,"kind":"call_model","id":14,"run":"r11","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r11","re":14,"parts":[{"type":"text","text":"hello"}],"now":2111}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r11","re":14,"parts":[{"type":"text","text":"hello"}],"now":2111}}
+> {"v":1,"kind":"show","run":"r11","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r11","event":"done"}
+< {"v":1,"kind":"user_said","run":"r12","parts":[{"type":"text","text":"hi"}],"now":2012}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r12","parts":[{"type":"text","text":"hi"}],"now":2012}}
+> {"v":1,"kind":"call_model","id":15,"run":"r12","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r12","re":15,"parts":[{"type":"text","text":"hello"}],"now":2112}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r12","re":15,"parts":[{"type":"text","text":"hello"}],"now":2112}}
+> {"v":1,"kind":"show","run":"r12","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r12","event":"done"}
+< {"v":1,"kind":"user_said","run":"r13","parts":[{"type":"text","text":"hi"}],"now":2013}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r13","parts":[{"type":"text","text":"hi"}],"now":2013}}
+> {"v":1,"kind":"call_model","id":16,"run":"r13","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r13","re":16,"parts":[{"type":"text","text":"hello"}],"now":2113}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r13","re":16,"parts":[{"type":"text","text":"hello"}],"now":2113}}
+> {"v":1,"kind":"show","run":"r13","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r13","event":"done"}
+< {"v":1,"kind":"user_said","run":"r14","parts":[{"type":"text","text":"hi"}],"now":2014}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r14","parts":[{"type":"text","text":"hi"}],"now":2014}}
+> {"v":1,"kind":"call_model","id":17,"run":"r14","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r14","re":17,"parts":[{"type":"text","text":"hello"}],"now":2114}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r14","re":17,"parts":[{"type":"text","text":"hello"}],"now":2114}}
+> {"v":1,"kind":"show","run":"r14","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r14","event":"done"}
+< {"v":1,"kind":"user_said","run":"r15","parts":[{"type":"text","text":"hi"}],"now":2015}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r15","parts":[{"type":"text","text":"hi"}],"now":2015}}
+> {"v":1,"kind":"call_model","id":18,"run":"r15","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r15","re":18,"parts":[{"type":"text","text":"hello"}],"now":2115}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r15","re":18,"parts":[{"type":"text","text":"hello"}],"now":2115}}
+> {"v":1,"kind":"show","run":"r15","event":"text","parts":[{"type":"text","text":"hello"}]}
+> {"v":1,"kind":"show","run":"r15","event":"done"}
+# The seventeenth is refused.
+< {"v":1,"kind":"user_said","run":"r16","parts":[{"type":"text","text":"hi"}],"now":3000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r16","parts":[{"type":"text","text":"hi"}],"now":3000}}
+> {"v":1,"kind":"show","run":"r16","event":"error","reason":"too many runs at once: end one first"}
+< {"v":1,"kind":"end_run","run":"nobody","now":3001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"end_run","run":"nobody","now":3001}}
+# r3 is busy: ending it cancels its call (19), then it is gone.
+< {"v":1,"kind":"user_said","run":"r3","parts":[{"type":"text","text":"again"}],"now":3002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r3","parts":[{"type":"text","text":"again"}],"now":3002}}
+> {"v":1,"kind":"call_model","id":19,"run":"r3","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]},{"role":"assistant","parts":[{"type":"text","text":"hello"}]},{"role":"user","parts":[{"type":"text","text":"again"}]}]}}
+< {"v":1,"kind":"end_run","run":"r3","now":3003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"end_run","run":"r3","now":3003}}
+> {"v":1,"kind":"cancel","run":"r3","ids":[19]}
+> {"v":1,"kind":"show","run":"r3","event":"stopped"}
+< {"v":1,"kind":"model_replied","run":"r3","re":19,"parts":[{"type":"text","text":"too late"}],"now":3004}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r3","re":19,"parts":[{"type":"text","text":"too late"}],"now":3004}}
+# Now the seventeenth fits.
+< {"v":1,"kind":"user_said","run":"r16","parts":[{"type":"text","text":"hi"}],"now":3005}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r16","parts":[{"type":"text","text":"hi"}],"now":3005}}
+> {"v":1,"kind":"call_model","id":20,"run":"r16","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"hi"}]}]}}
+# r3 starts over, with no history: its request has one turn.
+< {"v":1,"kind":"end_run","run":"r0","now":3006}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"end_run","run":"r0","now":3006}}
+< {"v":1,"kind":"user_said","run":"r3","parts":[{"type":"text","text":"new"}],"now":3007}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r3","parts":[{"type":"text","text":"new"}],"now":3007}}
+> {"v":1,"kind":"call_model","id":21,"run":"r3","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"new"}]}]}}

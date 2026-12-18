@@ -28,7 +28,7 @@ set(YYJSON_FLAGS YYJSON_DISABLE_FILE=1 YYJSON_DISABLE_INCR_READER=1 YYJSON_DISAB
                  YYJSON_DISABLE_NON_STANDARD=1)
 
 add_library(helpercore STATIC
-    ${ROOT}/src/arena.c ${ROOT}/src/plan.c ${ROOT}/src/registry.c ${ROOT}/src/update.c ${ROOT}/src/codec.c ${ROOT}/src/abi.c
+    ${ROOT}/src/arena.c ${ROOT}/src/plan.c ${ROOT}/src/registry.c ${ROOT}/src/compact.c ${ROOT}/src/update.c ${ROOT}/src/codec.c ${ROOT}/src/abi.c
     ${ROOT}/vendor/yyjson/yyjson.c)
 target_include_directories(helpercore PUBLIC ${ROOT}/include ${ROOT}/vendor/yyjson PRIVATE ${ROOT}/src)
 target_compile_definitions(helpercore PUBLIC ${YYJSON_FLAGS})

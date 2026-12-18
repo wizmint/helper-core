@@ -4,7 +4,7 @@
  *
  * The modes that need no model:
  *
- *   helper drive [--config FILE] [--log FILE]
+ *   helper drive [--config FILE] [--log FILE] [--compact]
  *       Reads messages from standard input, one JSON object per line, gives each to the core and prints what came
  *       in ("<") and every effect that came out (">"). Blank lines are skipped; lines starting with # are printed as
  *       they are. With --log, every append_log effect is written to FILE: that file is the session's record.
@@ -30,9 +30,9 @@ static int usage(void)
     fputs(
 #ifdef HELPER_CHAT
           "usage: helper chat [--config FILE] [--models DIR] [--registry FILE] [--log FILE] [--think]\n"
-          "       helper drive [--config FILE] [--log FILE]\n"
+          "       helper drive [--config FILE] [--log FILE] [--compact]\n"
 #else
-          "usage: helper drive [--config FILE] [--log FILE]\n"
+          "usage: helper drive [--config FILE] [--log FILE] [--compact]\n"
 #endif
           "       helper replay [--config FILE] LOG\n",
           stderr);
@@ -146,6 +146,7 @@ int main(int argc, char **argv)
         return usage();
     const char *config_path = NULL, *log_path = NULL, *replay_path = NULL, *models_dir = "models";
     const char *registry_path = NULL;
+    int compact = 0;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--config") == 0 && i + 1 < argc)
             config_path = argv[++i];
@@ -155,6 +156,8 @@ int main(int argc, char **argv)
             registry_path = argv[++i];
         else if (chatting && strcmp(argv[i], "--think") == 0)
             think = 1;
+        else if (strcmp(argv[i], "--compact") == 0)
+            compact = 1;   /* compact after every message: for the tests, to check it changes nothing */
         else if (!replaying && strcmp(argv[i], "--log") == 0 && i + 1 < argc)
             log_path = argv[++i];
         else if (replaying && replay_path == NULL && argv[i][0] != '-')
@@ -228,6 +231,10 @@ int main(int argc, char **argv)
         }
         ok = show_effects(result, replaying, log);
         helper_core_free_str(result);
+        if (ok && compact && !helper_core_compact(core)) {
+            fputs("helper: out of memory\n", stderr);
+            ok = 0;
+        }
         fflush(stdout);
     }
     free(line);

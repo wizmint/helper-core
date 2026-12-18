@@ -62,6 +62,14 @@ str arena_copy(arena *a, str s)
     return (str){ p, s.n };
 }
 
+size_t arena_size(const arena *a)
+{
+    size_t total = 0;
+    for (const arena_block *b = a->head; b != NULL; b = b->next)
+        total += header_size() + b->cap;
+    return total;
+}
+
 void arena_reset(arena *a)
 {
     arena_block *b = a->head;

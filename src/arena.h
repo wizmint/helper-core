@@ -28,6 +28,9 @@ void *arena_alloc(arena *a, size_t size);
 /* A copy of `s` in the arena; the empty text for an empty `s`, and {NULL, 1} when no memory can be had. */
 str arena_copy(arena *a, str s);
 
+/* The bytes the arena holds now, in all its blocks. */
+size_t arena_size(const arena *a);
+
 /* Gives every block back. */
 void arena_reset(arena *a);
 

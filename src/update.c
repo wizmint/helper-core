@@ -77,6 +77,31 @@ static str concat(step *st, str a, str b)
     return (str){ p, a.n + b.n };
 }
 
+/* Text for an effect only (shown or logged once): it lives in the scratch arena, not in the state. */
+static str said(step *st, str a, str b)
+{
+    char *p = a.n <= SIZE_MAX - b.n ? arena_alloc(st->mem.scratch, a.n + b.n) : NULL;
+    if (p == NULL) {
+        st->failed = true;
+        return (str){ "", 0 };
+    }
+    if (a.n)
+        memcpy(p, a.p, a.n);
+    if (b.n)
+        memcpy(p + a.n, b.p, b.n);
+    return (str){ p, a.n + b.n };
+}
+
+static str digits_of(char buf[21], uint64_t value)
+{
+    size_t n = 21;
+    do {
+        buf[--n] = (char)('0' + value % 10);
+        value /= 10;
+    } while (value != 0);
+    return (str){ buf + n, 21 - n };
+}
+
 static str numbered(step *st, str prefix, uint64_t value)
 {
     char digits[20];
@@ -188,13 +213,20 @@ static long tools_tokens(const run *r)
     return (long)(bytes / 4);
 }
 
-/* When the turns no longer fit, the oldest go in one large step, down to half the room, and the cut lands on the
- * start of a user turn so no tool result loses its call. The system prompt and the tools are never touched, so the
- * start of the context stays the same for the model's cache. The newest user turn always stays. */
-static void fit_context(step *st, run *r)
+/* The room for the turns: the context, less the reply, the system prompt and the tools. */
+static long turns_budget(const step *st, const run *r)
 {
     const profile *p = &st->s->profile;
-    long budget = st->s->plan.context - p->max_reply_tokens - (long)(p->system.n / 4) - tools_tokens(r);
+    return st->s->plan.context - p->max_reply_tokens - (long)(p->system.n / 4) - tools_tokens(r);
+}
+
+/* When the turns no longer fit, the oldest go in one large step, down to half the room, and the cut lands on the
+ * start of a user turn so no tool result loses its call. The system prompt and the tools are never touched, so the
+ * start of the context stays the same for the model's cache. The newest user turn always stays. Returns the tokens
+ * the turns sent now take. */
+static long fit_context(step *st, run *r)
+{
+    long budget = turns_budget(st, r);
     size_t n = 0;
     for (const turn *t = r->last; t != NULL; t = t->prev) {
         n++;
@@ -202,11 +234,11 @@ static void fit_context(step *st, run *r)
             break;
     }
     if (n == 0)
-        return;
+        return 0;
     const turn **list = arena_alloc(st->mem.scratch, n * sizeof *list);
     if (list == NULL) {
         st->failed = true;
-        return;
+        return 0;
     }
     long total = 0;
     size_t i = n;
@@ -215,7 +247,7 @@ static void fit_context(step *st, run *r)
         total += turn_tokens(t);
     }
     if (total <= budget)
-        return;
+        return total;
     size_t cut = 0;
     while (cut < n && total > budget / 2)
         total -= turn_tokens(list[cut++]);
@@ -227,6 +259,10 @@ static void fit_context(step *st, run *r)
             cut--;
     }
     r->first = list[cut];
+    total = 0;
+    for (size_t j = cut; j < n; j++)
+        total += turn_tokens(list[j]);
+    return total;
 }
 
 /* ---- the turn ---- */
@@ -248,10 +284,24 @@ static sampling layer(sampling below, sampling above)
     return below;
 }
 
+static void end_turn(step *st, run *r, str error);
+
+/* What is sent can be too long even after the oldest turns go: the newest question, or the results of tools,
+ * alone. Then it is not sent, rather than failing in the model: the turn ends, saying so, and the history gets an
+ * answer (as after Stop) so the next question is not taken as following on from it. */
 static void call_model(step *st, run *r)
 {
     const profile *p = &st->s->profile;
-    fit_context(st, r);
+    long tokens = fit_context(st, r), room = turns_budget(st, r);
+    if (tokens > room) {
+        char a[21], b[21];
+        str why = said(st, STR("this is too long for the model's context: about "), digits_of(a, (uint64_t)tokens));
+        why = said(st, why, STR(" tokens, and there is room for "));
+        why = said(st, why, room > 0 ? digits_of(b, (uint64_t)room) : STR("none"));
+        add_turn(st, r, TURN_ASSISTANT)->content = one_text(st, STR("(not sent: too long for the model's context)"));
+        end_turn(st, r, why);
+        return;
+    }
     r->rounds++;
     r->model_effect = new_id(st);
     r->phase = RUN_WAITING_MODEL;
@@ -265,17 +315,7 @@ static void call_model(step *st, run *r)
     e->role = p->role;
     e->adapter = p->adapter;
     e->max_tokens = p->max_reply_tokens;
-    const sampling defaults = { SAMPLE_ALL, 0.8, 0.95, 40, 0.05, 0.0 };
-    const model_entry *m = &st->s->models[st->s->plan.index];
-    const registry_entry *known = registry_find(st->s->registry, st->s->nregistry, &m->identity);
-    sampling listed = known != NULL ? known->sampling : (sampling){ 0 };
-    sampling local = m->sampling_local, helper = p->sampling;
-    if (r->think) {
-        listed = layer(listed, known != NULL ? known->sampling_thinking : (sampling){ 0 });
-        local = layer(local, m->sampling_local_thinking);
-        helper = layer(helper, p->sampling_thinking);
-    }
-    e->sampling = layer(layer(layer(layer(defaults, m->sampling), listed), local), helper);
+    e->sampling = r->think ? st->s->sampling_thinking : st->s->sampling;
     e->think = r->think;
     e->slot = 0;
 }
@@ -312,16 +352,20 @@ static void finish_tools(step *st, run *r)
     call_model(st, r);
 }
 
-static str calls_signature(step *st, tool_calls calls)
+/* A hash (64-bit FNV-1a) of a reply's calls, names and arguments, to see the model make the same calls again. */
+static uint64_t hash_text(uint64_t h, str s, unsigned char end)
 {
-    str sig = { "", 0 };
-    for (size_t i = 0; i < calls.n; i++) {
-        sig = concat(st, sig, calls.at[i].name);
-        sig = concat(st, sig, STR("\x1f"));
-        sig = concat(st, sig, calls.at[i].args);
-        sig = concat(st, sig, STR("\x1e"));
-    }
-    return sig;
+    for (size_t i = 0; i < s.n; i++)
+        h = (h ^ (unsigned char)s.p[i]) * 1099511628211u;
+    return (h ^ end) * 1099511628211u;
+}
+
+static uint64_t calls_hash(tool_calls calls)
+{
+    uint64_t h = 14695981039346656037u;
+    for (size_t i = 0; i < calls.n; i++)
+        h = hash_text(hash_text(h, calls.at[i].name, 0x1f), calls.at[i].args, 0x1e);
+    return h;
 }
 
 static void start_tools(step *st, run *r, tool_calls calls)
@@ -364,7 +408,7 @@ static void on_user_said(step *st, const message *m)
     run *r = find_run(s, m->run);
     if (r == NULL) {
         if (s->nruns == CORE_MAX_RUNS) {
-            show(st, m->run, SHOW_ERROR, STR("too many runs"));
+            show(st, m->run, SHOW_ERROR, STR("too many runs at once: end one first"));
             return;
         }
         r = &s->runs[s->nruns++];
@@ -381,7 +425,7 @@ static void on_user_said(step *st, const message *m)
     r->think = m->think;
     r->rounds = 0;
     r->repeats = 0;
-    r->last_calls = (str){ "", 0 };
+    r->last_calls = 0;
     call_model(st, r);
 }
 
@@ -407,8 +451,8 @@ static void on_model_replied(step *st, const message *m)
         end_turn(st, r, (str){ NULL, 0 });
         return;
     }
-    str sig = calls_signature(st, t->calls);
-    r->repeats = str_eq(sig, r->last_calls) ? r->repeats + 1 : 0;
+    uint64_t sig = calls_hash(t->calls);
+    r->repeats = r->rounds > 1 && sig == r->last_calls ? r->repeats + 1 : 0;
     r->last_calls = sig;
     if (r->repeats >= p->max_repeats) {
         answer_all(st, r, t->calls, STR("not run: the same tool calls were made again"));
@@ -453,11 +497,8 @@ static void on_tool_finished(step *st, const message *m)
 
 /* Stop cancels whatever the run is waiting for. Calls that were running get a result saying so; calls that had
  * finished keep theirs. */
-static void on_stop(step *st, const message *m)
+static void stop_run(step *st, run *r)
 {
-    run *r = find_run(st->s, m->run);
-    if (r == NULL || r->phase == RUN_IDLE)
-        return;
     effect *e = emit(st, EFFECT_CANCEL, r->id);
     if (r->phase == RUN_WAITING_MODEL) {
         /* The stopped request gets an answer, written by the core (no model named), so the next request does not
@@ -485,7 +526,46 @@ static void on_stop(step *st, const message *m)
     show(st, r->id, SHOW_STOPPED, (str){ NULL, 0 });
 }
 
+static void on_stop(step *st, const message *m)
+{
+    run *r = find_run(st->s, m->run);
+    if (r != NULL && r->phase != RUN_IDLE)
+        stop_run(st, r);
+}
+
+/* A run that is over: stopped first if it is busy, then forgotten, history and all, which frees its place. */
+static void on_end_run(step *st, const message *m)
+{
+    core_state *s = st->s;
+    run *r = find_run(s, m->run);
+    if (r == NULL)
+        return;
+    if (r->phase != RUN_IDLE)
+        stop_run(st, r);
+    size_t i = (size_t)(r - s->runs);
+    for (; i + 1 < s->nruns; i++)
+        s->runs[i] = s->runs[i + 1];
+    s->nruns--;
+}
+
 /* ---- the model (rule 12, section 10) ---- */
+
+/* The loaded model's sampling, for turns without and with reasoning, worked out once when it loads (or when a new
+ * registry comes): the layers below the moment's are fixed until then (types.h, sampling). */
+static void settle_sampling(core_state *s)
+{
+    const sampling defaults = { SAMPLE_ALL, 0.8, 0.95, 40, 0.05, 0.0 };
+    const profile *p = &s->profile;
+    const model_entry *m = &s->models[s->plan.index];
+    const registry_entry *known = registry_find(s->registry, s->nregistry, &m->identity);
+    sampling listed = known != NULL ? known->sampling : (sampling){ 0 };
+    sampling base = layer(defaults, m->sampling);
+    s->sampling = layer(layer(layer(base, listed), m->sampling_local), p->sampling);
+    if (known != NULL)
+        listed = layer(listed, known->sampling_thinking);
+    s->sampling_thinking = layer(layer(layer(base, listed), layer(m->sampling_local, m->sampling_local_thinking)),
+                                 layer(p->sampling, p->sampling_thinking));
+}
 
 static void plan_and_load(step *st)
 {
@@ -533,16 +613,23 @@ static void on_inventory(step *st, const message *m)
     core_state *s = st->s;
     if (s->model != MODEL_PROBING || m->re != s->probe_effect)
         return;
-    s->nmodels = m->nmodels < CORE_MAX_MODELS ? m->nmodels : CORE_MAX_MODELS;
-    for (size_t i = 0; i < s->nmodels; i++) {
-        s->models[i] = m->models[i];
-        s->models[i].name = keep(st, m->models[i].name);
-        s->models[i].path = keep(st, m->models[i].path);
-        s->models[i].identity.basename = keep(st, m->models[i].identity.basename);
-        s->models[i].identity.size_label = keep(st, m->models[i].identity.size_label);
-        s->models[i].identity.finetune = keep(st, m->models[i].identity.finetune);
-        s->failed[i] = false;
+    size_t n = m->nmodels;
+    model_entry *models = n ? keep_alloc(st, n, sizeof *models) : NULL;
+    bool *failed = n ? keep_alloc(st, n, sizeof *failed) : NULL;
+    if (n && (models == NULL || failed == NULL))
+        return;
+    for (size_t i = 0; i < n; i++) {
+        models[i] = m->models[i];
+        models[i].name = keep(st, m->models[i].name);
+        models[i].path = keep(st, m->models[i].path);
+        models[i].identity.basename = keep(st, m->models[i].identity.basename);
+        models[i].identity.size_label = keep(st, m->models[i].identity.size_label);
+        models[i].identity.finetune = keep(st, m->models[i].identity.finetune);
+        failed[i] = false;
     }
+    s->models = models;
+    s->nmodels = n;
+    s->failed = failed;
     s->have_inventory = true;
     plan_and_load(st);
 }
@@ -551,7 +638,7 @@ static void on_inventory(step *st, const message *m)
 static void on_registry(step *st, const message *m)
 {
     core_state *s = st->s;
-    size_t n = m->nregistry < CORE_MAX_REGISTRY ? m->nregistry : CORE_MAX_REGISTRY;
+    size_t n = m->nregistry;
     registry_entry *at = n ? keep_alloc(st, n, sizeof *at) : NULL;
     if (n && at == NULL)
         return;
@@ -563,6 +650,8 @@ static void on_registry(step *st, const message *m)
     }
     s->registry = at;
     s->nregistry = n;
+    if (s->model == MODEL_READY)
+        settle_sampling(s);
 }
 
 static void on_model_loaded(step *st, const message *m)
@@ -571,6 +660,7 @@ static void on_model_loaded(step *st, const message *m)
     if (s->model != MODEL_LOADING || m->re != s->load_effect)
         return;
     s->model = MODEL_READY;
+    settle_sampling(s);
     show(st, (str){ NULL, 0 }, SHOW_READY, s->plan.name);
 }
 
@@ -585,15 +675,21 @@ static void on_model_failed(step *st, const message *m)
             /* As after Stop: the question gets an answer in the history, or the next call would carry two
              * questions in a row and the model would answer the old one too. */
             add_turn(st, r, TURN_ASSISTANT)->content = one_text(st, STR("(this reply failed)"));
-            end_turn(st, r, concat(st, STR("the model failed: "), keep(st, m->reason)));
+            end_turn(st, r, said(st, STR("the model failed: "), m->reason));
         }
         return;
     }
     if (s->model != MODEL_LOADING || m->re != s->load_effect)
         return;
-    s->failed[s->plan.index] = true;
-    str why = concat(st, concat(st, STR("could not load "), s->plan.name), STR(": "));
-    show(st, (str){ NULL, 0 }, SHOW_ERROR, concat(st, why, keep(st, m->reason)));
+    bool *failed = keep_alloc(st, s->nmodels, sizeof *failed);
+    if (failed == NULL)
+        return;
+    for (size_t i = 0; i < s->nmodels; i++)
+        failed[i] = s->failed[i];
+    failed[s->plan.index] = true;
+    s->failed = failed;
+    str why = said(st, said(st, STR("could not load "), s->plan.name), STR(": "));
+    show(st, (str){ NULL, 0 }, SHOW_ERROR, said(st, why, m->reason));
     plan_and_load(st);
 }
 
@@ -623,6 +719,7 @@ bool core_update(const core_state *state, const message *m, core_memory mem, cor
     case MSG_TOOL_FINISHED: on_tool_finished(&st, m); break;
     case MSG_STOP:          on_stop(&st, m); break;
     case MSG_REGISTRY:      on_registry(&st, m); break;
+    case MSG_END_RUN:       on_end_run(&st, m); break;
     case MSG_FEEDBACK:      break;   /* kept in the log (rule 7); nothing to decide yet */
     }
     return !st.failed;

@@ -1,6 +1,7 @@
 /* The core's records: the state, the messages it takes and the effects it returns (DESIGN.md sections 6 and 7).
  * Everything here is plain data. Pointers inside a state point at memory that only ever grows (the keep arena), so
- * an older state stays valid when a newer one is made from it. */
+ * an older state stays valid when a newer one is made from it. Nothing a state points at is ever changed: a change
+ * is a new copy. compact.c copies a state's live part into fresh memory, so the old can be given back. */
 #ifndef HELPER_TYPES_H
 #define HELPER_TYPES_H
 
@@ -14,8 +15,8 @@ enum {
     CORE_VERSION = 1,     /* of messages, effects and logs (rule 6) */
     CORE_MAX_RUNS = 16,
     CORE_MAX_CALLS = 16,  /* tool calls one model reply can make at once */
-    CORE_MAX_MODELS = 32,
-    CORE_MAX_REGISTRY = 4096,
+    CORE_MAX_MODELS = 1024,       /* model files in one inventory: more are refused, never cut short */
+    CORE_MAX_REGISTRY = 65536,    /* entries in the model registry: the same */
     CORE_MAX_TOOLS = 32,
     CORE_MAX_EFFECTS = 64,
 };
@@ -130,7 +131,7 @@ typedef struct {
     pending_call calls[CORE_MAX_CALLS];
     size_t ncalls;
     int rounds;
-    str last_calls;        /* the previous reply's calls, to see a model repeating itself */
+    uint64_t last_calls;   /* a hash of the previous reply's calls, to see a model repeating itself */
     int repeats;
     const tool_spec *tools;  /* the run's own tool set, which may change while it runs (rule 13) */
     size_t ntools;
@@ -194,12 +195,14 @@ typedef struct {
     bool have_hardware;
     bool have_inventory;
     hardware hw;
-    model_entry models[CORE_MAX_MODELS];
+    const model_entry *models;
     size_t nmodels;
-    bool failed[CORE_MAX_MODELS];   /* models that would not load */
+    const bool *failed;     /* models that would not load; copied, never changed in place */
     const registry_entry *registry;
     size_t nregistry;
     model_plan plan;
+    sampling sampling;           /* for the loaded model, all layers but the moment's: worked out when it loads */
+    sampling sampling_thinking;  /* the same for turns with reasoning */
     run runs[CORE_MAX_RUNS];
     size_t nruns;
     profile profile;
@@ -219,6 +222,7 @@ typedef enum {
     MSG_STOP,
     MSG_FEEDBACK,
     MSG_REGISTRY,
+    MSG_END_RUN,
 } message_kind;
 
 typedef struct {

@@ -28,6 +28,16 @@ for case in tests/cases/*.jsonl; do
         status=1
     fi
 
+    # The same session, compacting the core's memory after every message: nothing may change.
+    if [ "$bless" != "--bless" ]; then
+        "$bin" drive "$@" --compact < "$case" > "$tmp/$name.compacted" || true
+        if ! diff -u "tests/expected/$name.txt" "$tmp/$name.compacted" > /dev/null; then
+            echo "FAIL $name: compacting the core's memory changed what it did"
+            diff -u "tests/expected/$name.txt" "$tmp/$name.compacted" | head -20 || true
+            status=1
+        fi
+    fi
+
     # The same session, recorded and replayed: the effects must match, apart from the logging itself and the
     # errors for messages the core refused, which are never logged.
     rm -f "$tmp/$name.log"
