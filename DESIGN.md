@@ -139,7 +139,7 @@ These are the places where later features plug in. Version 0 builds all of them 
 | `model_replied(run, parts, tool_calls, tokens)` | `run_tool(run, call)` |
 | `tool_finished(run, call, parts)` | `show(run, event)` |
 | `stop(run)`, `end_run(run)` | `append_log(messages)` |
-| `memory(exchanges)`, `forget(run)`, `remember(run)` | |
+| `memory(exchanges)`, `forget(run)`, `remember(run)`, `settings(memory)` | `save_setting(key, value)` |
 | `feedback(run, item, signal)` | `error(message, reason)` |
 
 **What the model remembers is the user's choice.** By default each call sends as much of the conversation as fits
@@ -148,7 +148,9 @@ answered it), for every run; small models often do better with less. `forget(run
 from the model and `remember(run)` brings it back: the turns are kept, only what is sent changes, and the cut always
 lands on a user message, so no tool result loses its call. A short window slides every turn, so the model's cache
 cannot be reused across turns; with a small window that costs little. The terminal shell has these as `/memory`,
-`/forget` and `/remember`, and keeps `/memory` in the user's settings file.
+`/forget` and `/remember`. It passes `/memory`'s argument through as typed: the core judges it, says what the
+setting is, and asks for it to be kept with `save_setting`; the shell writes the settings file only then, and sends
+what the file holds as `settings` at the start, which the core takes without saving again.
 
 Every message carries `version`, `kind`, `run` (where it applies), `id` and `now`. Every effect carries `version`,
 `kind`, `run` and `id`. A result whose effect ID is not pending (a tool that finished after Stop, a reply for a

@@ -20,7 +20,7 @@ uint64_t platform_ram(void);
 bool platform_stdin_is_terminal(void);
 bool platform_stdout_is_terminal(void);
 
-/* The terminal's width in columns; 80 when unknown. */
+/* The terminal's width in columns; when output is not a terminal, $COLUMNS if set, else 80. */
 int platform_columns(void);
 
 /* Drops what was typed in the terminal and not read yet. */

@@ -229,6 +229,7 @@ typedef enum {
     MSG_MEMORY,
     MSG_FORGET,
     MSG_REMEMBER,
+    MSG_SETTINGS,
 } message_kind;
 
 typedef struct {
@@ -242,7 +243,8 @@ typedef struct {
     long tokens;          /* -1 when not given */
     bool ok;
     bool think;           /* user_said: the user asks the model to reason */
-    long exchanges;       /* memory: past exchanges to send; -1 for as many as fit */
+    str setting;          /* memory: what the user asked for, as typed ("5", "auto"); settings: the saved memory
+                             setting. NULL .p when not given */
     str model;
     str adapter;
     str reason;
@@ -265,6 +267,7 @@ typedef enum {
     EFFECT_SHOW,
     EFFECT_APPEND_LOG,
     EFFECT_ERROR,
+    EFFECT_SAVE_SETTING,
 } effect_kind;
 
 typedef enum {
@@ -309,6 +312,8 @@ typedef struct {
     bool ok;
     /* append_log, error */
     str logged;
+    /* save_setting: text is the setting's name; its value is this number, or "auto" when it is -1 */
+    long value;
 } effect;
 
 typedef struct {

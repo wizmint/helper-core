@@ -567,21 +567,75 @@ static void note(step *st, str run, str text)
     show(st, run, SHOW_NOTE, text);
 }
 
-/* How many past exchanges go with each new message, for every run: a setting the user changes. */
+enum { MEMORY_MAX = 100000, MEMORY_WRONG = -2 };
+
+/* The memory setting as text: "auto" is -1, a count from 0 to MEMORY_MAX is itself, anything else is wrong. */
+static long memory_of(str s)
+{
+    if (str_eq(s, STR("auto")))
+        return -1;
+    long n = 0;
+    for (size_t i = 0; i < s.n; i++) {
+        if (s.p[i] < '0' || s.p[i] > '9' || (n = n * 10 + (s.p[i] - '0')) > MEMORY_MAX)
+            return MEMORY_WRONG;
+    }
+    return s.n > 0 ? n : MEMORY_WRONG;
+}
+
+/* What the setting means, said to the user: `now` for a change, without it for the setting as it is. */
+static str memory_said(step *st, long memory, bool now)
+{
+    char buf[21];
+    str gets = now ? STR("the model now gets ") : STR("the model gets ");
+    if (memory < 0)
+        return said(st, gets, STR("as much of the conversation as fits"));
+    if (memory == 0)
+        return said(st, gets, STR("only your new message"));
+    if (memory == 1)
+        return said(st, gets, STR("your new message and the last exchange"));
+    return said(st, said(st, said(st, gets, STR("your new message and the last ")), digits_of(buf, (uint64_t)memory)),
+                STR(" exchanges"));
+}
+
+/* How many past exchanges go with each new message, for every run: a setting the user changes, which the shell is
+ * told to keep for later sessions. Without a value, it says what the setting is. */
 static void on_memory(step *st, const message *m)
 {
-    st->s->memory = m->exchanges;
-    char buf[21];
-    if (m->exchanges < 0)
-        note(st, (str){ NULL, 0 }, STR("the model now gets as much of the conversation as fits"));
-    else if (m->exchanges == 0)
-        note(st, (str){ NULL, 0 }, STR("the model now gets only your new message"));
-    else if (m->exchanges == 1)
-        note(st, (str){ NULL, 0 }, STR("the model now gets your new message and the last exchange"));
-    else
-        note(st, (str){ NULL, 0 },
-             said(st, said(st, STR("the model now gets your new message and the last "),
-                           digits_of(buf, (uint64_t)m->exchanges)), STR(" exchanges")));
+    if (m->setting.p == NULL) {
+        note(st, (str){ NULL, 0 }, memory_said(st, st->s->memory, false));
+        return;
+    }
+    long memory = memory_of(m->setting);
+    if (memory == MEMORY_WRONG) {
+        show(st, (str){ NULL, 0 }, SHOW_ERROR,
+             STR("the memory setting takes a number of exchanges, 0 or more, or auto"));
+        return;
+    }
+    st->s->memory = memory;
+    note(st, (str){ NULL, 0 }, memory_said(st, memory, true));
+    effect *e = emit(st, EFFECT_SAVE_SETTING, (str){ NULL, 0 });
+    if (e != NULL) {
+        e->text = STR("memory");
+        e->value = memory;
+    }
+}
+
+/* The settings kept from an earlier session, at the start: taken as they are, nothing to save. A wrong one is
+ * said and left at its default. */
+static void on_settings(step *st, const message *m)
+{
+    if (m->setting.p == NULL)
+        return;
+    long memory = memory_of(m->setting);
+    if (memory == MEMORY_WRONG) {
+        show(st, (str){ NULL, 0 }, SHOW_ERROR,
+             STR("the saved memory setting is not a number of exchanges or auto: the model gets as much as fits"));
+        st->s->memory = -1;
+        return;
+    }
+    st->s->memory = memory;
+    if (memory >= 0)
+        note(st, (str){ NULL, 0 }, memory_said(st, memory, false));
 }
 
 /* The model forgets the conversation so far; a turn being answered keeps its question. */
@@ -808,6 +862,7 @@ bool core_update(const core_state *state, const message *m, core_memory mem, cor
     case MSG_MEMORY:        on_memory(&st, m); break;
     case MSG_FORGET:        on_forget(&st, m); break;
     case MSG_REMEMBER:      on_remember(&st, m); break;
+    case MSG_SETTINGS:      on_settings(&st, m); break;
     case MSG_FEEDBACK:      break;   /* kept in the log (rule 7); nothing to decide yet */
     }
     return !st.failed;

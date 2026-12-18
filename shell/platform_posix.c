@@ -47,7 +47,11 @@ bool platform_stdout_is_terminal(void)
 int platform_columns(void)
 {
     struct winsize ws;
-    return ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0 ? ws.ws_col : 80;
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0)
+        return ws.ws_col;
+    const char *env = getenv("COLUMNS");
+    int n = env != NULL ? atoi(env) : 0;
+    return n > 0 && n < 10000 ? n : 80;
 }
 
 void platform_drop_typed_ahead(void)

@@ -358,21 +358,32 @@ static const struct {
     { "memory", MSG_MEMORY },
     { "forget", MSG_FORGET },
     { "remember", MSG_REMEMBER },
+    { "settings", MSG_SETTINGS },
 };
 
-/* "exchanges": a count from 0, or "auto" for as many as fit. */
-static bool get_exchanges(reader *r, yyjson_val *obj, long *out)
+/* A setting's value as text, whatever JSON it came as, for the core to judge: a string as it is, a number in
+ * digits, anything else as "?". Missing: NULL .p. */
+static bool get_setting_text(reader *r, yyjson_val *obj, const char *key, str *out)
 {
-    yyjson_val *v = yyjson_obj_get(obj, "exchanges");
-    if (yyjson_is_str(v) && strcmp(yyjson_get_str(v), "auto") == 0) {
-        *out = -1;
+    yyjson_val *v = yyjson_obj_get(obj, key);
+    *out = (str){ NULL, 0 };
+    if (v == NULL)
         return true;
+    if (yyjson_is_str(v)) {
+        *out = arena_copy(r->mem, (str){ yyjson_get_str(v), yyjson_get_len(v) });
+    } else if (yyjson_is_uint(v)) {
+        char buf[21];
+        size_t n = 21;
+        uint64_t u = yyjson_get_uint(v);
+        do {
+            buf[--n] = (char)('0' + u % 10);
+            u /= 10;
+        } while (u != 0);
+        *out = arena_copy(r->mem, (str){ buf + n, 21 - n });
+    } else {
+        *out = arena_copy(r->mem, STR("?"));
     }
-    if (yyjson_is_uint(v) && yyjson_get_uint(v) <= 100000) {
-        *out = (long)yyjson_get_uint(v);
-        return true;
-    }
-    return fail(r, "exchanges");
+    return out->p != NULL || fail(r, key);
 }
 
 static bool decode_fields(reader *r, yyjson_val *root, message *m)
@@ -409,7 +420,9 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
     case MSG_REMEMBER:
         return get_str(r, root, "run", true, &m->run);
     case MSG_MEMORY:
-        return get_exchanges(r, root, &m->exchanges);
+        return get_setting_text(r, root, "exchanges", &m->setting);
+    case MSG_SETTINGS:
+        return get_setting_text(r, root, "memory", &m->setting);
     case MSG_REGISTRY:
         return get_registry(r, root, m);
     case MSG_FEEDBACK:
@@ -620,6 +633,7 @@ static const char *const effect_names[] = {
     [EFFECT_CALL_MODEL] = "call_model",         [EFFECT_RUN_TOOL] = "run_tool",
     [EFFECT_CANCEL] = "cancel",                 [EFFECT_SHOW] = "show",
     [EFFECT_APPEND_LOG] = "append_log",         [EFFECT_ERROR] = "error",
+    [EFFECT_SAVE_SETTING] = "save_setting",
 };
 
 static const char *const show_names[] = {
@@ -714,6 +728,13 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
         break;
     case EFFECT_ERROR:
         add_str(d, o, "reason", e->text);
+        break;
+    case EFFECT_SAVE_SETTING:
+        add_str(d, o, "key", e->text);
+        if (e->value < 0)
+            yyjson_mut_obj_add_str(d, o, "value", "auto");
+        else
+            yyjson_mut_obj_add_uint(d, o, "value", (uint64_t)e->value);
         break;
     }
     return o;

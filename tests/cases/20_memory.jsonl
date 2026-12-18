@@ -39,5 +39,17 @@
 {"v":1,"kind":"model_replied","run":"main","re":13,"tool_calls":[{"id":"c9","name":"clock","args":{}}],"now":4001}
 {"v":1,"kind":"forget","run":"main","now":4002}
 {"v":1,"kind":"tool_finished","run":"main","re":14,"ok":true,"parts":[{"type":"text","text":"13:00"}],"now":4003}
-# A bad setting is refused.
-{"v":1,"kind":"memory","exchanges":-3,"now":5000}
+# The setting's rules are the core's: without a value it says what the setting is; what is not a count or auto
+# is refused, with nothing saved; a count given as text is taken. Each change asks the shell to save it.
+{"v":1,"kind":"memory","now":5000}
+{"v":1,"kind":"memory","exchanges":"lots","now":5001}
+{"v":1,"kind":"memory","exchanges":"-3","now":5002}
+{"v":1,"kind":"memory","exchanges":"100001","now":5003}
+{"v":1,"kind":"memory","exchanges":"2","now":5004}
+{"v":1,"kind":"memory","now":5005}
+# Saved settings at the start are taken without being saved again; a broken one is said and left at auto.
+{"v":1,"kind":"settings","memory":4,"now":5006}
+{"v":1,"kind":"memory","now":5007}
+{"v":1,"kind":"settings","memory":true,"now":5009}
+{"v":1,"kind":"settings","now":5010}
+{"v":1,"kind":"memory","now":5011}
