@@ -30,7 +30,7 @@ typedef struct {
     uint64_t bytes;          /* the file's size */
     long ctx_max;            /* the context it was trained for; 0 when unknown */
     uint64_t kv_per_token;   /* context memory per token at 16 bits, counting every layer as attention */
-    int chat;                /* 0 for files that cannot hold a conversation: embedding models, vision projectors */
+    const char *kind;        /* "chat", or "embedding" or "projector" for files that cannot hold a conversation */
     model_sampling sampling; /* what its makers recommend (general.sampling.*), as far as the file says */
     char basename[128];      /* which model it is: general.basename, size_label, finetune; "" when not given */
     char size_label[32];

@@ -1,0 +1,10 @@
+# The core, not the shell, decides which model files can hold a conversation: an embedding model or a vision
+# projector is never loaded for a chat, however large. A file without a kind is a chat model.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":17179869184,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"embed","path":"embed.gguf","kind":"embedding","bytes":4000000000,"ctx_max":8192},{"name":"mmproj","path":"mmproj.gguf","kind":"projector","bytes":3000000000,"ctx_max":0},{"name":"small","path":"small.gguf","kind":"chat","bytes":1000000000,"ctx_max":32768},{"name":"plain","path":"plain.gguf","bytes":500000000,"ctx_max":32768}]}
+# Only those two left: "small" is loaded.
+{"v":1,"kind":"model_failed","re":2,"reason":"broken file","now":1003}
+# "small" failed; "plain", with no kind, is the next.
+{"v":1,"kind":"model_failed","re":3,"reason":"broken file","now":1004}
+# Nothing left that can chat: the embedding model is still not tried.

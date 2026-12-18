@@ -11,7 +11,7 @@
  * stopped, so it is not sent as new questions. /help lists the commands.
  *
  * Colors: what the user types is blue, commands yellow, the model's reasoning dark grey, the shell's own notes dim.
- * None when the output is not a terminal or NO_COLOR is set (no-color.org).
+ * None when the output is not a terminal (unless CLICOLOR_FORCE is set) or NO_COLOR is set (no-color.org).
  */
 #include "chat_mode.h"
 
@@ -50,9 +50,10 @@ static volatile sig_atomic_t colored;   /* the terminal may be in a color now: p
 
 static void use_colors(void)
 {
-    const char *no = getenv("NO_COLOR");
+    const char *no = getenv("NO_COLOR"), *force = getenv("CLICOLOR_FORCE");   /* force: for the shell's tests */
+    int forced = force != NULL && *force != '\0' && strcmp(force, "0") != 0;
 #ifndef _WIN32
-    if (!isatty(STDOUT_FILENO) || (no != NULL && *no != '\0'))
+    if ((!isatty(STDOUT_FILENO) && !forced) || (no != NULL && *no != '\0'))
         return;
 #else
     if (no != NULL && *no != '\0')
@@ -404,20 +405,21 @@ static void probe(shell *sh, uint64_t id)
         char path[4096];
         snprintf(path, sizeof path, "%s/%s", sh->models_dir, entry->d_name);
         model_info info;
-        if (!model_inspect(path, &info) || !info.chat)
+        if (!model_inspect(path, &info))
             continue;
         yyjson_mut_val *m = yyjson_mut_obj(d);
         yyjson_mut_obj_add_strncpy(d, m, "name", entry->d_name, n - 5);
         yyjson_mut_obj_add_strcpy(d, m, "path", path);
         if (info.basename[0] != '\0') {
-            yyjson_mut_val *id = yyjson_mut_obj(d);
-            yyjson_mut_obj_add_strcpy(d, id, "basename", info.basename);
+            yyjson_mut_val *ident = yyjson_mut_obj(d);
+            yyjson_mut_obj_add_strcpy(d, ident, "basename", info.basename);
             if (info.size_label[0] != '\0')
-                yyjson_mut_obj_add_strcpy(d, id, "size_label", info.size_label);
+                yyjson_mut_obj_add_strcpy(d, ident, "size_label", info.size_label);
             if (info.finetune[0] != '\0')
-                yyjson_mut_obj_add_strcpy(d, id, "finetune", info.finetune);
-            yyjson_mut_obj_add_val(d, m, "identity", id);
+                yyjson_mut_obj_add_strcpy(d, ident, "finetune", info.finetune);
+            yyjson_mut_obj_add_val(d, m, "identity", ident);
         }
+        yyjson_mut_obj_add_str(d, m, "kind", info.kind);
         yyjson_mut_obj_add_uint(d, m, "bytes", info.bytes);
         yyjson_mut_obj_add_sint(d, m, "ctx_max", info.ctx_max);
         yyjson_mut_obj_add_uint(d, m, "kv_per_token", info.kv_per_token);
@@ -479,9 +481,11 @@ static void print_marked(markup *m, const char *text, const char *on, const char
     }
 }
 
-/* The end of a stream: show a "*" still held, and end bold an unclosed "**" began. */
+/* The end of a stream: show a "*" still held, and end bold an unclosed "**" began. Nothing when neither. */
 static void end_marked(markup *m, const char *off)
 {
+    if (!m->star && !m->bold)
+        return;
     if (m->star)
         putchar('*');
     if (m->bold)
@@ -502,6 +506,8 @@ static void print_reasoning(shell *sh, const char *text)
 
 static void end_reasoning(shell *sh)
 {
+    if (!sh->reasoning_marks.star && !sh->reasoning_marks.bold)
+        return;
     fputs(REASONING, stdout);
     end_marked(&sh->reasoning_marks, UNTHICK);
     fputs(PLAIN, stdout);
@@ -559,6 +565,8 @@ static void call(shell *sh, yyjson_val *effect)
     if (sh->counting)
         fputs("\r\033[K", stderr);
     sh->counting = 0;
+    end_reasoning(sh);   /* before the line ends, so no style runs on past it */
+    end_marked(&sh->reply_marks, UNSTRONG);
     if (sh->streamed_reasoning.n > 0 || sh->streamed_text.n > 0)
         printf("\n");
 

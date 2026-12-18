@@ -1,0 +1,6 @@
+{"bytes": 1000000, "ctx_max": 32768,
+ "replies": [
+  {"tool_calls": [{"name": "calculator", "args": "{\"expression\": \"6 * 7\"}"},
+                  {"name": "calculator", "args": "{\"expression\": \"1 / 0\"}"}]},
+  {"text": ["6 times 7 is 42; 1 / 0 has no answer."]}
+ ]}

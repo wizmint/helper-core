@@ -265,6 +265,17 @@ static bool get_identity(reader *r, yyjson_val *obj, model_identity *out)
         && get_str(r, v, "size_label", false, &out->size_label) && get_str(r, v, "finetune", false, &out->finetune);
 }
 
+/* The optional "kind" of a model file: "chat" (the default), or another, such as "embedding" or "projector", for a
+ * file that cannot hold a conversation. */
+static bool get_kind(reader *r, yyjson_val *obj, bool *cannot_chat)
+{
+    str kind = { NULL, 0 };
+    if (!get_str(r, obj, "kind", false, &kind))
+        return false;
+    *cannot_chat = kind.n > 0 && !str_eq(kind, STR("chat"));
+    return true;
+}
+
 static bool get_registry(reader *r, yyjson_val *obj, message *m)
 {
     bool ok;
@@ -316,7 +327,7 @@ static bool get_models(reader *r, yyjson_val *obj, message *m)
         if (i == count)
             break;
         if (!yyjson_is_obj(v) || !get_str(r, v, "name", true, &at[i].name) || !get_str(r, v, "path", true, &at[i].path)
-            || !get_identity(r, v, &at[i].identity)
+            || !get_identity(r, v, &at[i].identity) || !get_kind(r, v, &at[i].cannot_chat)
             || !get_u64(r, v, "bytes", true, &at[i].bytes) || !get_long(r, v, "ctx_max", 0, 0, &at[i].ctx_max)
             || !get_u64(r, v, "kv_per_token", false, &at[i].kv_per_token) || !get_sampling(r, v, "sampling", &at[i].sampling)
             || !get_sampling(r, v, "sampling_local", &at[i].sampling_local)

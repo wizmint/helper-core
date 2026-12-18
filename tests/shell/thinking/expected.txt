@@ -1,0 +1,10 @@
+[2mloading fake…[0m
+[2mready: fake. Ctrl-C stops a reply; [33m/help[0m[2m lists the commands.[0m
+
+[1m›[0m [38;5;75m[0m[fake] call: 1 turns, 2 tools, think 1, max_tokens 1024, sampling 1 0.95 30 0.1 1.5
+[38;5;242mThe user wants [1mone[22m [0m[38;5;242mword.[0m
+
+[1;97mFour[22;39m.
+
+[1m›[0m [38;5;75m[0m
+--- stderr

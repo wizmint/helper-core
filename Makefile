@@ -1,10 +1,11 @@
 # helper-core. The core and its tests need a C11 compiler and make; nothing else.
 #
 #   make            the library (build/libhelpercore.a) and the terminal shell (build/helper)
-#   make test       the tests in tests/cases, through the terminal shell
+#   make test       the tests in tests/cases through the core, and tests/shell through the chat on a fake model
 #   make check      the symbol check: the core links against nothing that reaches the outside world
 #   make sanitize   the tests again under AddressSanitizer and UndefinedBehaviorSanitizer
 #   make fuzz       the fuzzer (clang with libFuzzer, as on Linux)
+#   make shell-test the terminal shell's chat mode with a scripted fake model (build/helper-fake): tests/shell
 #   make chat       the terminal shell with a real model (build-chat/helper): needs CMake and a C++17 compiler, and
 #                   builds llama.cpp from vendor/llama.cpp (git submodule update --init) the first time
 
@@ -27,6 +28,9 @@ BOUNDARY := codec abi
 CORE_OBJS := $(addprefix $(BUILD)/,$(addsuffix .o,$(PURE) $(BOUNDARY))) $(BUILD)/yyjson.o
 LIB := $(BUILD)/libhelpercore.a
 BIN := $(BUILD)/helper$(EXE)
+# The chat mode as it is, on a fake model (shell/fake_model.c) instead of llama.cpp: fast, and no model needed.
+FAKE := $(BUILD)/helper-fake$(EXE)
+SHELL_SRC := shell/cli.c shell/chat_mode.c shell/tools.c shell/fake_model.c
 
 all: $(LIB) $(BIN)
 
@@ -50,8 +54,9 @@ $(LIB): $(CORE_OBJS)
 $(BIN): $(BUILD)/cli.o $(LIB)
 	$(CC) $(SAN) -o $@ $(BUILD)/cli.o $(LIB) -lm
 
-test: $(BIN)
+test: $(BIN) $(FAKE)
 	sh tests/run.sh $(BIN)
+	sh tests/shell/run.sh $(FAKE) $(BIN)
 
 check: $(CORE_OBJS)
 	sh tools/check_symbols.sh $(BUILD)
@@ -65,6 +70,14 @@ fuzz:
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(FUZZ_SAN) -Ishell -o build-fuzz/fuzz_send \
 		fuzz/fuzz_send.c $(CORE_OBJS:$(BUILD)/%=build-fuzz/%) -lm
 
+
+$(FAKE): $(SHELL_SRC) shell/*.h $(LIB)
+	$(CC) $(CPPFLAGS) -Ishell -DHELPER_CHAT $(CFLAGS) $(WARN) -Wno-missing-prototypes -D_DEFAULT_SOURCE $(SAN) \
+		-o $@ $(SHELL_SRC) $(LIB) -lm
+
+shell-test: $(FAKE) $(BIN)
+	sh tests/shell/run.sh $(FAKE) $(BIN)
+
 JOBS ?= 4
 chat:
 	cmake -S shell -B build-chat -DCMAKE_BUILD_TYPE=Release
@@ -73,4 +86,4 @@ chat:
 clean:
 	rm -rf build build-san build-fuzz
 
-.PHONY: all test check sanitize fuzz chat clean
+.PHONY: all test check sanitize fuzz chat clean shell-test

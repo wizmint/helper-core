@@ -256,6 +256,12 @@ It has three modes:
 - **`replay`**: run a saved log through the core and print the effects, to check a change against recorded
   sessions (section 11) or debug a bad one.
 
+**The shell is tested too, without a model.** `shell/fake_model.c` implements the same interface as the llama.cpp
+code (`shell/model.h`) from a script: a fake model file is JSON naming its replies, streamed in pieces, with tool
+calls, failures and a Ctrl-C at a chosen point. `make test` builds the real chat mode against it
+(`build/helper-fake`) and runs the sessions in `tests/shell`, comparing everything printed, colors included, in
+well under a second. Only `model.cpp` itself is left to trying with a real model.
+
 **It builds on an Intel Mac with no Xcode:** the core and the terminal shell need only clang and make, which the
 command-line tools include. llama.cpp's build needs CMake (Homebrew). Inference there is CPU-only, so a model of
 about 1B parameters is slow but real, which is enough to check the loop end to end. CI builds and tests the same on

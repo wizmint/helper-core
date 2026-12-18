@@ -1,0 +1,5 @@
+{"bytes": 1000000, "ctx_max": 32768,
+ "replies": [
+  {"text": ["Once upon ", "a time ", "there was"], "interrupt_after": 2},
+  {"text": ["42."]}
+ ]}

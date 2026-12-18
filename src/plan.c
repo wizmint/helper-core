@@ -1,4 +1,4 @@
-/* Version 0 of the plan: the largest installed model whose weights, context memory and working buffers fit in the
+/* Version 0 of the plan: the largest installed model that can hold a conversation whose weights, context memory and working buffers fit in the
  * memory left to it, at the context the profile wants or, failing that, at a shorter one down to MIN_CONTEXT.
  * The reserves are the lab's (localai/models/fit.py); the rest of fit.py (GPU and RAM split, MoE and hybrid models,
  * speed) comes over in later passes. */
@@ -47,7 +47,7 @@ bool plan_model(const hardware *hw, const model_entry *models, size_t nmodels, c
     uint64_t space = room(hw);
     bool found = false;
     for (size_t i = 0; i < nmodels; i++) {
-        if (failed[i])
+        if (failed[i] || models[i].cannot_chat)
             continue;
         long ctx = fitting_context(&models[i], space, wanted_context);
         if (ctx == 0)

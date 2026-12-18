@@ -1,0 +1,6 @@
+/help
+/nope
+What is a magnetar?
+And **this**?
+/quit
+not reached

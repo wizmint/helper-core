@@ -156,6 +156,7 @@ typedef struct {
     uint64_t bytes;          /* the weights */
     long ctx_max;            /* the longest context it was trained for */
     uint64_t kv_per_token;   /* context memory per token; 0 when the shell does not know */
+    bool cannot_chat;        /* an embedding model or a vision projector: "kind" in the inventory is not "chat" */
     sampling sampling;       /* what its makers recommend, from the model file */
     sampling sampling_local; /* what the user wrote down for it, beside the file; above the makers' */
     sampling sampling_local_thinking;   /* the same while the model reasons, over `sampling_local` */

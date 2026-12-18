@@ -110,7 +110,8 @@ int model_inspect(const char *path, model_info *out)
         value_len = key_len;
     out->kv_per_token = layers * kv_heads * (key_len + value_len) * 2;
     out->ctx_max = (long)gguf_number(g, arch + ".context_length");
-    out->chat = !arch.empty() && arch != "clip" && gguf_find_key(g, (arch + ".pooling_type").c_str()) < 0;
+    out->kind = arch.empty() || arch == "clip" ? "projector"
+              : gguf_find_key(g, (arch + ".pooling_type").c_str()) >= 0 ? "embedding" : "chat";
     auto text = [&](const char *key, char *into, size_t size) {
         int64_t id = gguf_find_key(g, key);
         if (id >= 0 && gguf_get_kv_type(g, id) == GGUF_TYPE_STRING)

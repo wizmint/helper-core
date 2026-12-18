@@ -581,8 +581,12 @@ static void on_model_failed(step *st, const message *m)
     core_state *s = st->s;
     if (m->run.n) {
         run *r = find_run(s, m->run);
-        if (r != NULL && r->phase == RUN_WAITING_MODEL && m->re == r->model_effect)
+        if (r != NULL && r->phase == RUN_WAITING_MODEL && m->re == r->model_effect) {
+            /* As after Stop: the question gets an answer in the history, or the next call would carry two
+             * questions in a row and the model would answer the old one too. */
+            add_turn(st, r, TURN_ASSISTANT)->content = one_text(st, STR("(this reply failed)"));
             end_turn(st, r, concat(st, STR("the model failed: "), keep(st, m->reason)));
+        }
         return;
     }
     if (s->model != MODEL_LOADING || m->re != s->load_effect)
