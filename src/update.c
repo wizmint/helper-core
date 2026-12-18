@@ -229,6 +229,21 @@ static void fit_context(step *st, run *r)
 
 /* ---- the turn ---- */
 
+/* The settings one layer gives, laid over the layer below (types.h, sampling). */
+static sampling layer(sampling below, sampling above)
+{
+    if (above.given & SAMPLE_TEMPERATURE)
+        below.temperature = above.temperature;
+    if (above.given & SAMPLE_TOP_P)
+        below.top_p = above.top_p;
+    if (above.given & SAMPLE_TOP_K)
+        below.top_k = above.top_k;
+    if (above.given & SAMPLE_MIN_P)
+        below.min_p = above.min_p;
+    below.given |= above.given;
+    return below;
+}
+
 static void call_model(step *st, run *r)
 {
     const profile *p = &st->s->profile;
@@ -246,6 +261,9 @@ static void call_model(step *st, run *r)
     e->role = p->role;
     e->adapter = p->adapter;
     e->max_tokens = p->max_reply_tokens;
+    const sampling defaults = { SAMPLE_ALL, 0.8, 0.95, 40, 0.05 };
+    const model_entry *m = &st->s->models[st->s->plan.index];
+    e->sampling = layer(layer(layer(defaults, m->sampling), m->sampling_local), p->sampling);
     e->slot = 0;
 }
 

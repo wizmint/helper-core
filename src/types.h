@@ -81,6 +81,21 @@ struct turn {
     long tokens;        /* as the shell counted them (rule 5); -1 when it did not say */
 };
 
+/* ---- sampling: how the model picks each token ---- */
+
+/* Each setting is given or not (`given`). The core layers them, the most specific winning: the profile's, then the
+ * model's as the user wrote it down, the model's as its makers recommend, then the defaults below, which are
+ * llama.cpp's. The shell applies the result. */
+enum { SAMPLE_TEMPERATURE = 1, SAMPLE_TOP_P = 2, SAMPLE_TOP_K = 4, SAMPLE_MIN_P = 8, SAMPLE_ALL = 15 };
+
+typedef struct {
+    unsigned given;
+    double temperature;
+    double top_p;
+    long top_k;
+    double min_p;
+} sampling;
+
 /* ---- the helper profile (rule 4) ---- */
 
 typedef struct {
@@ -94,6 +109,7 @@ typedef struct {
     long max_reply_tokens;
     int max_rounds;      /* model calls in one turn */
     int max_repeats;     /* identical tool calls in a row before the turn ends */
+    sampling sampling;   /* what the helper wants; settings it leaves out come from the model */
 } profile;
 
 /* ---- runs (rule 1) ---- */
@@ -126,6 +142,8 @@ typedef struct {
     uint64_t bytes;          /* the weights */
     long ctx_max;            /* the longest context it was trained for */
     uint64_t kv_per_token;   /* context memory per token; 0 when the shell does not know */
+    sampling sampling;       /* what its makers recommend, from the model file */
+    sampling sampling_local; /* what the user wrote down for it, beside the file; above the makers' */
 } model_entry;
 
 typedef struct {
@@ -234,6 +252,7 @@ typedef struct {
     str role;
     str adapter;
     long max_tokens;
+    sampling sampling;   /* every setting given */
     int slot;
     /* run_tool */
     tool_call call;

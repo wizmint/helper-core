@@ -35,6 +35,15 @@ make chat
 ./build-chat/helper chat --models ~/models --log chat.log   # record it; ./build/helper replay chat.log
 ```
 
+The model's sampling settings come from its GGUF file when it has them. To set your own for a model, put a file beside
+it with the same name and `.json`, such as `Qwen3.5-2B-Q4_K_M.json`:
+
+```json
+{"sampling": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0}}
+```
+
+A helper's configuration (`--config`) can set them too, under `profile.sampling`, and wins over both.
+
 Drive a session by hand: type one JSON message per line and watch the effects.
 
 ```sh

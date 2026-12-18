@@ -247,6 +247,67 @@ static uint64_t id_of(yyjson_val *effect)
 
 /* ---- the effects that do work ---- */
 
+static void add_sampling(yyjson_mut_doc *d, yyjson_mut_val *obj, const char *key, const model_sampling *sm)
+{
+    if (sm->given == 0)
+        return;
+    yyjson_mut_val *o = yyjson_mut_obj(d);
+    if (sm->given & 1)
+        yyjson_mut_obj_add_real(d, o, "temperature", sm->temperature);
+    if (sm->given & 2)
+        yyjson_mut_obj_add_real(d, o, "top_p", sm->top_p);
+    if (sm->given & 4)
+        yyjson_mut_obj_add_sint(d, o, "top_k", sm->top_k);
+    if (sm->given & 8)
+        yyjson_mut_obj_add_real(d, o, "min_p", sm->min_p);
+    yyjson_mut_obj_add_val(d, obj, key, o);
+}
+
+/* Settings from a sampling object; `given` says which were numbers. */
+static model_sampling read_sampling(yyjson_val *o)
+{
+    static const char *keys[] = { "temperature", "top_p", "top_k", "min_p" };
+    model_sampling sm = { 0 };
+    double *fields[] = { &sm.temperature, &sm.top_p, NULL, &sm.min_p };
+    for (unsigned i = 0; i < 4; i++) {
+        yyjson_val *v = yyjson_obj_get(o, keys[i]);
+        if (v == NULL || !yyjson_is_num(v))
+            continue;
+        if (fields[i] != NULL)
+            *fields[i] = yyjson_get_num(v);
+        else
+            sm.top_k = (long)yyjson_get_num(v);
+        sm.given |= 1u << i;
+    }
+    return sm;
+}
+
+/* What the user wrote down for a model, in the file beside it with .json for .gguf: {"sampling": {...}}. */
+static model_sampling local_sampling(const char *gguf_path)
+{
+    model_sampling sm = { 0 };
+    char path[4096];
+    size_t n = strlen(gguf_path);
+    if (n < 5 || n >= sizeof path)
+        return sm;
+    snprintf(path, sizeof path, "%.*s.json", (int)(n - 5), gguf_path);
+    FILE *f = fopen(path, "rb");
+    if (f == NULL)
+        return sm;
+    char text[16384];
+    size_t len = fread(text, 1, sizeof text - 1, f);
+    fclose(f);
+    text[len] = '\0';
+    yyjson_doc *doc = yyjson_read(text, len, 0);
+    yyjson_val *o = doc != NULL ? yyjson_obj_get(yyjson_doc_get_root(doc), "sampling") : NULL;
+    if (o != NULL && yyjson_is_obj(o))
+        sm = read_sampling(o);
+    else
+        fprintf(stderr, "helper: %s has no \"sampling\" object; it is not used\n", path);
+    yyjson_doc_free(doc);
+    return sm;
+}
+
 static void probe(shell *sh, uint64_t id)
 {
     yyjson_mut_val *root;
@@ -275,6 +336,9 @@ static void probe(shell *sh, uint64_t id)
         yyjson_mut_obj_add_uint(d, m, "bytes", info.bytes);
         yyjson_mut_obj_add_sint(d, m, "ctx_max", info.ctx_max);
         yyjson_mut_obj_add_uint(d, m, "kv_per_token", info.kv_per_token);
+        add_sampling(d, m, "sampling", &info.sampling);
+        model_sampling local = local_sampling(path);
+        add_sampling(d, m, "sampling_local", &local);
         yyjson_mut_arr_add_val(models, m);
     }
     if (dir != NULL)
@@ -334,6 +398,7 @@ static void call(shell *sh, yyjson_val *effect)
     const char *run = str_of(effect, "run");
     char *request = yyjson_val_write(yyjson_obj_get(effect, "request"), 0, NULL);
     char *reply = NULL, err[512] = "";
+    model_sampling sampling = read_sampling(yyjson_obj_get(effect, "sampling"));
     generate_status status = GENERATE_FAILED;
     sh->streamed_reasoning.n = sh->streamed_text.n = 0;
     if (sh->model == NULL)
@@ -342,7 +407,7 @@ static void call(shell *sh, yyjson_val *effect)
         interrupted = 0;
         generating = 1;
         status = model_generate(sh->model, request, (int)yyjson_get_int(yyjson_obj_get(effect, "max_tokens")),
-                                sh->think, &interrupted, progress, sh, &reply, err, sizeof err);
+                                &sampling, sh->think, &interrupted, progress, sh, &reply, err, sizeof err);
         generating = 0;
     }
     free(request);

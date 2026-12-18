@@ -69,6 +69,21 @@ static uint64_t gguf_number(const gguf_context *g, const std::string &key)
     }
 }
 
+// A number from the header, whatever its type; false when the key is missing or not a number.
+static bool gguf_real(const gguf_context *g, const char *key, double *out)
+{
+    int64_t id = gguf_find_key(g, key);
+    if (id < 0)
+        return false;
+    switch (gguf_get_kv_type(g, id)) {
+    case GGUF_TYPE_FLOAT32: *out = gguf_get_val_f32(g, id); return true;
+    case GGUF_TYPE_FLOAT64: *out = gguf_get_val_f64(g, id); return true;
+    case GGUF_TYPE_UINT32:  *out = gguf_get_val_u32(g, id); return true;
+    case GGUF_TYPE_INT32:   *out = gguf_get_val_i32(g, id); return true;
+    default:                return false;
+    }
+}
+
 int model_inspect(const char *path, model_info *out)
 {
     *out = model_info{};
@@ -96,6 +111,18 @@ int model_inspect(const char *path, model_info *out)
     out->kv_per_token = layers * kv_heads * (key_len + value_len) * 2;
     out->ctx_max = (long)gguf_number(g, arch + ".context_length");
     out->chat = !arch.empty() && arch != "clip" && gguf_find_key(g, (arch + ".pooling_type").c_str()) < 0;
+    model_sampling &sm = out->sampling;
+    double top_k = 0;
+    if (gguf_real(g, "general.sampling.temp", &sm.temperature))
+        sm.given |= 1;
+    if (gguf_real(g, "general.sampling.top_p", &sm.top_p))
+        sm.given |= 2;
+    if (gguf_real(g, "general.sampling.top_k", &top_k)) {
+        sm.top_k = (long)top_k;
+        sm.given |= 4;
+    }
+    if (gguf_real(g, "general.sampling.min_p", &sm.min_p))
+        sm.given |= 8;
     gguf_free(g);
     return 1;
 }
@@ -307,9 +334,9 @@ static std::string added(std::string &shown, const std::string &now)
     return more;
 }
 
-generate_status model_generate(helper_model *m, const char *request_json, int max_tokens, int think,
-                               volatile sig_atomic_t *stop, generate_progress progress, void *pctx, char **reply,
-                               char *err, size_t errlen)
+generate_status model_generate(helper_model *m, const char *request_json, int max_tokens,
+                               const model_sampling *sampling, int think, volatile sig_atomic_t *stop,
+                               generate_progress progress, void *pctx, char **reply, char *err, size_t errlen)
 {
     *reply = nullptr;
     yyjson_doc *doc = yyjson_read(request_json, std::strlen(request_json), 0);
@@ -356,10 +383,11 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         if (fed == BROKE)
             throw std::runtime_error("llama.cpp could not process the prompt");
 
-        common_params_sampling sp;
-        sp.temp = 0.7f;
-        sp.top_p = 0.8f;
-        sp.top_k = 20;
+        common_params_sampling sp;   // as the core decided, in the call_model effect
+        sp.temp = (float)sampling->temperature;
+        sp.top_p = (float)sampling->top_p;
+        sp.top_k = (int32_t)sampling->top_k;
+        sp.min_p = (float)sampling->min_p;
         session.apply_sampling(sp);
         smpl = common_sampler_init(m->model, sp);
         if (smpl == nullptr)

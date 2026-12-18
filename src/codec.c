@@ -115,6 +115,40 @@ static bool get_bool(reader *r, yyjson_val *obj, const char *key, bool fallback,
     return true;
 }
 
+/* A number field from `low` to `high`; a setting left out is not given. */
+static bool get_setting(reader *r, yyjson_val *obj, const char *key, double low, double high, unsigned bit,
+                        sampling *out, double *field)
+{
+    yyjson_val *v = yyjson_obj_get(obj, key);
+    if (v == NULL)
+        return true;
+    if (!yyjson_is_num(v) || !(yyjson_get_num(v) >= low && yyjson_get_num(v) <= high))
+        return fail(r, key);
+    *field = yyjson_get_num(v);
+    out->given |= bit;
+    return true;
+}
+
+/* An optional sampling object (`key`): temperature, top_p, top_k and min_p, each optional. */
+static bool get_sampling(reader *r, yyjson_val *obj, const char *key, sampling *out)
+{
+    *out = (sampling){ 0 };
+    yyjson_val *v = yyjson_obj_get(obj, key);
+    if (v == NULL)
+        return true;
+    if (!yyjson_is_obj(v))
+        return fail(r, key);
+    double top_k = 0;
+    bool ok = get_setting(r, v, "temperature", 0, 5, SAMPLE_TEMPERATURE, out, &out->temperature)
+           && get_setting(r, v, "top_p", 0, 1, SAMPLE_TOP_P, out, &out->top_p)
+           && get_setting(r, v, "top_k", 0, 1000, SAMPLE_TOP_K, out, &top_k)
+           && get_setting(r, v, "min_p", 0, 1, SAMPLE_MIN_P, out, &out->min_p);
+    if (ok && (out->given & SAMPLE_TOP_K) && top_k != (double)(long)top_k)
+        return fail(r, "top_k");
+    out->top_k = (long)top_k;
+    return ok;
+}
+
 /* A JSON value written back as compact text, for keeping as it is. */
 static bool write_json(reader *r, yyjson_val *v, str *out)
 {
@@ -241,7 +275,8 @@ static bool get_models(reader *r, yyjson_val *obj, message *m)
             break;
         if (!yyjson_is_obj(v) || !get_str(r, v, "name", true, &at[i].name) || !get_str(r, v, "path", true, &at[i].path)
             || !get_u64(r, v, "bytes", true, &at[i].bytes) || !get_long(r, v, "ctx_max", 0, 0, &at[i].ctx_max)
-            || !get_u64(r, v, "kv_per_token", false, &at[i].kv_per_token))
+            || !get_u64(r, v, "kv_per_token", false, &at[i].kv_per_token) || !get_sampling(r, v, "sampling", &at[i].sampling)
+            || !get_sampling(r, v, "sampling_local", &at[i].sampling_local))
             return fail(r, "models");
     }
     m->models = at;
@@ -389,7 +424,8 @@ bool decode_config(arena *keep, arena *scratch, const char *json, size_t len, pr
            && get_long(&r, obj, "context", 8192, 256, &p->context)
            && get_long(&r, obj, "max_reply_tokens", 1024, 16, &p->max_reply_tokens)
            && get_long(&r, obj, "max_rounds", 8, 1, &rounds) && get_long(&r, obj, "max_repeats", 2, 1, &repeats)
-           && rounds <= 1000 && repeats <= 1000 && p->max_reply_tokens < p->context && get_tools(&r, obj, p);
+           && rounds <= 1000 && repeats <= 1000 && p->max_reply_tokens < p->context && get_tools(&r, obj, p)
+           && get_sampling(&r, obj, "sampling", &p->sampling);
     if (!ok) {
         *why = r.why != NULL ? r.why : "a limit in the profile is out of range";
         return false;
@@ -562,6 +598,12 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
         if (e->adapter.n)
             add_str(d, o, "adapter", e->adapter);
         yyjson_mut_obj_add_sint(d, o, "max_tokens", e->max_tokens);
+        yyjson_mut_val *sm = yyjson_mut_obj(d);
+        yyjson_mut_obj_add_real(d, sm, "temperature", e->sampling.temperature);
+        yyjson_mut_obj_add_real(d, sm, "top_p", e->sampling.top_p);
+        yyjson_mut_obj_add_sint(d, sm, "top_k", e->sampling.top_k);
+        yyjson_mut_obj_add_real(d, sm, "min_p", e->sampling.min_p);
+        yyjson_mut_obj_add_val(d, o, "sampling", sm);
         yyjson_mut_obj_add_val(d, o, "request", write_request(d, scratch, e));
         break;
     case EFFECT_RUN_TOOL:

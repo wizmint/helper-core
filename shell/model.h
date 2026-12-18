@@ -13,12 +13,23 @@ extern "C" {
 
 typedef struct helper_model helper_model;
 
+/* Sampling settings. In model_info, `given` says which ones the file has (1 temperature, 2 top_p, 4 top_k, 8 min_p);
+ * for model_generate, all four are set, as the core's call_model gives them. */
+typedef struct {
+    unsigned given;
+    double temperature;
+    double top_p;
+    long top_k;
+    double min_p;
+} model_sampling;
+
 /* What the inventory needs to know about a model file, read from its GGUF header without loading it. */
 typedef struct {
     uint64_t bytes;          /* the file's size */
     long ctx_max;            /* the context it was trained for; 0 when unknown */
     uint64_t kv_per_token;   /* context memory per token at 16 bits, counting every layer as attention */
     int chat;                /* 0 for files that cannot hold a conversation: embedding models, vision projectors */
+    model_sampling sampling; /* what its makers recommend (general.sampling.*), as far as the file says */
 } model_info;
 
 /* 0 when the file is not a GGUF model. */
@@ -37,9 +48,9 @@ typedef void (*generate_progress)(void *ctx, const char *reasoning, const char *
 /* Runs one call_model request: `request_json` is the effect's "request" object. On GENERATE_DONE, *reply is a JSON
  * object with "parts", "tool_calls" and "tokens" for a model_replied message, to free with free(). `stop` is checked
  * between tokens. `think` lets reasoning models reason. */
-generate_status model_generate(helper_model *m, const char *request_json, int max_tokens, int think,
-                               volatile sig_atomic_t *stop, generate_progress progress, void *ctx, char **reply,
-                               char *err, size_t errlen);
+generate_status model_generate(helper_model *m, const char *request_json, int max_tokens,
+                               const model_sampling *sampling, int think, volatile sig_atomic_t *stop,
+                               generate_progress progress, void *ctx, char **reply, char *err, size_t errlen);
 
 #ifdef __cplusplus
 }

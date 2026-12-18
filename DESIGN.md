@@ -127,7 +127,7 @@ These are the places where later features plug in. Version 0 builds all of them 
 |---|---|
 | `inventory(models)`, `hardware_detected(profile)` | `probe_hardware` |
 | `model_loaded`, `model_failed(reason)`; `model_failed(run, reason)` for a call | `load_model(plan)` |
-| `user_said(run, parts)` | `call_model(run, role, slot, request)` |
+| `user_said(run, parts)` | `call_model(run, role, slot, sampling, request)` |
 | `model_replied(run, parts, tool_calls, tokens)` | `run_tool(run, call)` |
 | `tool_finished(run, call, parts)` | `show(run, event)` |
 | `stop(run)` | `append_log(messages)` |
@@ -148,6 +148,12 @@ WAITING_TOOLS  on tool_finished  -> all in: emit call_model                  -> 
 any            on stop           -> drop pending ids, emit show(stopped)     -> READY
 any            on stale id       -> ignore
 ```
+
+**Sampling** (how the model picks each token) is decided by the core and sent with every `call_model`, so the
+shell only applies it and the log records it. Each setting (temperature, top_p, top_k, min_p) comes from the most
+specific layer that gives it: the helper's profile, then what the user wrote down for the model (a `.json` file
+beside the `.gguf`, as `sampling_local` in the inventory), then what its makers recommend (the GGUF header's
+`general.sampling.*`, as `sampling`), then llama.cpp's defaults.
 
 Limits: tool rounds per turn, and a model repeating the same call ends the turn cleanly. An unknown tool or bad
 arguments go back to the model as an error result, never a crash.
