@@ -282,30 +282,33 @@ static model_sampling read_sampling(yyjson_val *o)
     return sm;
 }
 
-/* What the user wrote down for a model, in the file beside it with .json for .gguf: {"sampling": {...}}. */
-static model_sampling local_sampling(const char *gguf_path)
+/* What the user wrote down for a model, in the file beside it with .json for .gguf: {"sampling": {...}}, and
+ * optionally "sampling_thinking" for while it reasons. */
+static void local_sampling(const char *gguf_path, model_sampling *sm, model_sampling *thinking)
 {
-    model_sampling sm = { 0 };
+    *sm = *thinking = (model_sampling){ 0 };
     char path[4096];
     size_t n = strlen(gguf_path);
     if (n < 5 || n >= sizeof path)
-        return sm;
+        return;
     snprintf(path, sizeof path, "%.*s.json", (int)(n - 5), gguf_path);
     FILE *f = fopen(path, "rb");
     if (f == NULL)
-        return sm;
+        return;
     char text[16384];
     size_t len = fread(text, 1, sizeof text - 1, f);
     fclose(f);
     text[len] = '\0';
     yyjson_doc *doc = yyjson_read(text, len, 0);
-    yyjson_val *o = doc != NULL ? yyjson_obj_get(yyjson_doc_get_root(doc), "sampling") : NULL;
-    if (o != NULL && yyjson_is_obj(o))
-        sm = read_sampling(o);
-    else
+    yyjson_val *root = doc != NULL ? yyjson_doc_get_root(doc) : NULL;
+    yyjson_val *o = yyjson_obj_get(root, "sampling"), *t = yyjson_obj_get(root, "sampling_thinking");
+    if (yyjson_is_obj(o))
+        *sm = read_sampling(o);
+    if (yyjson_is_obj(t))
+        *thinking = read_sampling(t);
+    if (!yyjson_is_obj(o) && !yyjson_is_obj(t))
         fprintf(stderr, "helper: %s has no \"sampling\" object; it is not used\n", path);
     yyjson_doc_free(doc);
-    return sm;
 }
 
 static void probe(shell *sh, uint64_t id)
@@ -337,8 +340,10 @@ static void probe(shell *sh, uint64_t id)
         yyjson_mut_obj_add_sint(d, m, "ctx_max", info.ctx_max);
         yyjson_mut_obj_add_uint(d, m, "kv_per_token", info.kv_per_token);
         add_sampling(d, m, "sampling", &info.sampling);
-        model_sampling local = local_sampling(path);
+        model_sampling local, local_thinking;
+        local_sampling(path, &local, &local_thinking);
         add_sampling(d, m, "sampling_local", &local);
+        add_sampling(d, m, "sampling_local_thinking", &local_thinking);
         yyjson_mut_arr_add_val(models, m);
     }
     if (dir != NULL)
@@ -407,7 +412,7 @@ static void call(shell *sh, yyjson_val *effect)
         interrupted = 0;
         generating = 1;
         status = model_generate(sh->model, request, (int)yyjson_get_int(yyjson_obj_get(effect, "max_tokens")),
-                                &sampling, sh->think, &interrupted, progress, sh, &reply, err, sizeof err);
+                                &sampling, yyjson_get_bool(yyjson_obj_get(effect, "think")), &interrupted, progress, sh, &reply, err, sizeof err);
         generating = 0;
     }
     free(request);
@@ -579,6 +584,8 @@ int chat_main(helper_core *core, const char *models_dir, FILE *log, int think)
             break;
         d = message("user_said", &root);
         yyjson_mut_obj_add_str(d, root, "run", "main");
+        if (sh.think)
+            yyjson_mut_obj_add_bool(d, root, "think", true);
         add_text_parts(d, root, line);
         ok = push(&sh.q, finish(d, root)) && drain(&sh, core);
     }

@@ -1,0 +1,18 @@
+# A turn the user asks to reason gets the thinking settings of each layer that has them, laid over its own, for
+# every model call of that turn, tool rounds included. The next turn without reasoning goes back to the plain ones.
+# Here: the helper (12_thinking.config.json) has min_p, and temperature 1.0 for reasoning; the user's file for the
+# model has top_p 0.8, and top_p 0.95 with top_k 30 for reasoning; the makers' header has temperature 0.7, top_k 20.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"m","path":"m.gguf","bytes":800000000,"ctx_max":32768,"sampling":{"temperature":0.7,"top_k":20},"sampling_local":{"top_p":0.8},"sampling_local_thinking":{"top_p":0.95,"top_k":30}}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1003}
+# Plain: temperature 0.7, top_p 0.8, top_k 20, min_p 0.1.
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Hi"}],"now":2000}
+{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Hello."}],"now":2001}
+# Reasoning: temperature 1.0, top_p 0.95, top_k 30, min_p 0.1, and "think" in both calls.
+{"v":1,"kind":"user_said","run":"r1","think":true,"parts":[{"type":"text","text":"What time is it?"}],"now":2002}
+{"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"reasoning","text":"I should ask the clock."}],"tool_calls":[{"id":"c1","name":"clock","args":{}}],"now":2003}
+{"v":1,"kind":"tool_finished","run":"r1","re":5,"parts":[{"type":"text","text":"12:00"}],"now":2004}
+{"v":1,"kind":"model_replied","run":"r1","re":6,"parts":[{"type":"text","text":"Noon."}],"now":2005}
+# Plain again.
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Thanks"}],"now":2006}

@@ -1,0 +1,1 @@
+{"v":1,"profile":{"system":"You are a test helper.","sampling":{"min_p":0.1},"sampling_thinking":{"temperature":1.0},"tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}}]}}

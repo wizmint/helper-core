@@ -127,7 +127,7 @@ These are the places where later features plug in. Version 0 builds all of them 
 |---|---|
 | `inventory(models)`, `hardware_detected(profile)` | `probe_hardware` |
 | `model_loaded`, `model_failed(reason)`; `model_failed(run, reason)` for a call | `load_model(plan)` |
-| `user_said(run, parts)` | `call_model(run, role, slot, sampling, request)` |
+| `user_said(run, parts, think)` | `call_model(run, role, slot, sampling, think, request)` |
 | `model_replied(run, parts, tool_calls, tokens)` | `run_tool(run, call)` |
 | `tool_finished(run, call, parts)` | `show(run, event)` |
 | `stop(run)` | `append_log(messages)` |
@@ -153,7 +153,10 @@ any            on stale id       -> ignore
 shell only applies it and the log records it. Each setting (temperature, top_p, top_k, min_p) comes from the most
 specific layer that gives it: the helper's profile, then what the user wrote down for the model (a `.json` file
 beside the `.gguf`, as `sampling_local` in the inventory), then what its makers recommend (the GGUF header's
-`general.sampling.*`, as `sampling`), then llama.cpp's defaults.
+`general.sampling.*`, as `sampling`), then llama.cpp's defaults. Some models are meant to sample differently while
+they reason, which neither the GGUF header nor the makers' `generation_config.json` can say: in a turn the user asks
+to reason (`think` in `user_said`), a layer's thinking settings (`sampling_thinking` in the profile and the file
+beside the model) go over its own.
 
 Limits: tool rounds per turn, and a model repeating the same call ends the turn cleanly. An unknown tool or bad
 arguments go back to the model as an error result, never a crash.
@@ -227,6 +230,12 @@ It has three modes:
   reply alone. Ctrl-C stops a reply (a second one quits, and what was typed meanwhile is dropped); `/quit`, `exit`, an empty
   line or Ctrl-D quits. `--log` records the session for `replay`; `--think` lets reasoning models reason. Later:
   `/feedback <signal>`, `/state` (print the core's state), `/tools`, `/model`.
+
+**Next: a model registry shipped with the app.** Recommended settings for known models, for computers with no
+access to Hugging Face: built at release time from the makers' `generation_config.json` and model cards, reviewed,
+and shipped as a file the shell reads. The core matches a model to its entry by the identity in its GGUF header
+(`general.basename`, `size_label`, `finetune`, `base_model.*`), never the file name, and a fine-tune does not take
+its base model's settings. It goes between the user's file and the header.
 - **`drive`**: read messages as JSON lines from a file or stdin and print each effect as a JSON line. This tests the
   core with no model at all, and it is how the tests and the fuzzer drive it. A scripted fake model (replies, tool
   calls, broken output, errors) exercises every path, Stop at every stage included.

@@ -39,8 +39,11 @@ The model's sampling settings come from its GGUF file when it has them. To set y
 it with the same name and `.json`, such as `Qwen3.5-2B-Q4_K_M.json`:
 
 ```json
-{"sampling": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0}}
+{"sampling": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0},
+ "sampling_thinking": {"temperature": 1.0, "top_p": 0.95}}
 ```
+
+`sampling_thinking` is optional: it applies in turns with reasoning (`--think`), over `sampling`.
 
 A helper's configuration (`--config`) can set them too, under `profile.sampling`, and wins over both.
 

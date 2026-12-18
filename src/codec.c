@@ -276,7 +276,8 @@ static bool get_models(reader *r, yyjson_val *obj, message *m)
         if (!yyjson_is_obj(v) || !get_str(r, v, "name", true, &at[i].name) || !get_str(r, v, "path", true, &at[i].path)
             || !get_u64(r, v, "bytes", true, &at[i].bytes) || !get_long(r, v, "ctx_max", 0, 0, &at[i].ctx_max)
             || !get_u64(r, v, "kv_per_token", false, &at[i].kv_per_token) || !get_sampling(r, v, "sampling", &at[i].sampling)
-            || !get_sampling(r, v, "sampling_local", &at[i].sampling_local))
+            || !get_sampling(r, v, "sampling_local", &at[i].sampling_local)
+            || !get_sampling(r, v, "sampling_local_thinking", &at[i].sampling_local_thinking))
             return fail(r, "models");
     }
     m->models = at;
@@ -318,7 +319,8 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
             && get_str(r, root, "run", false, &m->run);
     case MSG_USER_SAID:
         return get_str(r, root, "run", true, &m->run) && get_str(r, root, "parent", false, &m->parent)
-            && get_parts(r, root, &m->content) && get_long(r, root, "tokens", -1, -1, &m->tokens);
+            && get_parts(r, root, &m->content) && get_long(r, root, "tokens", -1, -1, &m->tokens)
+            && get_bool(r, root, "think", false, &m->think);
     case MSG_MODEL_REPLIED:
         return get_str(r, root, "run", true, &m->run) && get_u64(r, root, "re", true, &m->re)
             && get_parts(r, root, &m->content) && get_calls(r, root, &m->calls)
@@ -425,7 +427,8 @@ bool decode_config(arena *keep, arena *scratch, const char *json, size_t len, pr
            && get_long(&r, obj, "max_reply_tokens", 1024, 16, &p->max_reply_tokens)
            && get_long(&r, obj, "max_rounds", 8, 1, &rounds) && get_long(&r, obj, "max_repeats", 2, 1, &repeats)
            && rounds <= 1000 && repeats <= 1000 && p->max_reply_tokens < p->context && get_tools(&r, obj, p)
-           && get_sampling(&r, obj, "sampling", &p->sampling);
+           && get_sampling(&r, obj, "sampling", &p->sampling)
+           && get_sampling(&r, obj, "sampling_thinking", &p->sampling_thinking);
     if (!ok) {
         *why = r.why != NULL ? r.why : "a limit in the profile is out of range";
         return false;
@@ -604,6 +607,8 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
         yyjson_mut_obj_add_sint(d, sm, "top_k", e->sampling.top_k);
         yyjson_mut_obj_add_real(d, sm, "min_p", e->sampling.min_p);
         yyjson_mut_obj_add_val(d, o, "sampling", sm);
+        if (e->think)
+            yyjson_mut_obj_add_bool(d, o, "think", true);
         yyjson_mut_obj_add_val(d, o, "request", write_request(d, scratch, e));
         break;
     case EFFECT_RUN_TOOL:

@@ -85,7 +85,8 @@ struct turn {
 
 /* Each setting is given or not (`given`). The core layers them, the most specific winning: the profile's, then the
  * model's as the user wrote it down, the model's as its makers recommend, then the defaults below, which are
- * llama.cpp's. The shell applies the result. */
+ * llama.cpp's. While the model reasons, a layer's thinking settings, where it has them, go over its own. The shell
+ * applies the result. */
 enum { SAMPLE_TEMPERATURE = 1, SAMPLE_TOP_P = 2, SAMPLE_TOP_K = 4, SAMPLE_MIN_P = 8, SAMPLE_ALL = 15 };
 
 typedef struct {
@@ -110,6 +111,7 @@ typedef struct {
     int max_rounds;      /* model calls in one turn */
     int max_repeats;     /* identical tool calls in a row before the turn ends */
     sampling sampling;   /* what the helper wants; settings it leaves out come from the model */
+    sampling sampling_thinking;   /* the same while the model reasons, over `sampling` */
 } profile;
 
 /* ---- runs (rule 1) ---- */
@@ -130,6 +132,7 @@ typedef struct {
     int repeats;
     const tool_spec *tools;  /* the run's own tool set, which may change while it runs (rule 13) */
     size_t ntools;
+    bool think;            /* the user asked for reasoning in this turn */
 } run;
 
 /* ---- models ---- */
@@ -144,6 +147,7 @@ typedef struct {
     uint64_t kv_per_token;   /* context memory per token; 0 when the shell does not know */
     sampling sampling;       /* what its makers recommend, from the model file */
     sampling sampling_local; /* what the user wrote down for it, beside the file; above the makers' */
+    sampling sampling_local_thinking;   /* the same while the model reasons, over `sampling_local` */
 } model_entry;
 
 typedef struct {
@@ -204,6 +208,7 @@ typedef struct {
     tool_calls calls;
     long tokens;          /* -1 when not given */
     bool ok;
+    bool think;           /* user_said: the user asks the model to reason */
     str model;
     str adapter;
     str reason;
@@ -253,6 +258,7 @@ typedef struct {
     str adapter;
     long max_tokens;
     sampling sampling;   /* every setting given */
+    bool think;          /* the model is to reason */
     int slot;
     /* run_tool */
     tool_call call;

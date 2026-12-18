@@ -263,7 +263,13 @@ static void call_model(step *st, run *r)
     e->max_tokens = p->max_reply_tokens;
     const sampling defaults = { SAMPLE_ALL, 0.8, 0.95, 40, 0.05 };
     const model_entry *m = &st->s->models[st->s->plan.index];
-    e->sampling = layer(layer(layer(defaults, m->sampling), m->sampling_local), p->sampling);
+    sampling local = m->sampling_local, helper = p->sampling;
+    if (r->think) {
+        local = layer(local, m->sampling_local_thinking);
+        helper = layer(helper, p->sampling_thinking);
+    }
+    e->sampling = layer(layer(layer(defaults, m->sampling), local), helper);
+    e->think = r->think;
     e->slot = 0;
 }
 
@@ -365,6 +371,7 @@ static void on_user_said(step *st, const message *m)
     turn *t = add_turn(st, r, TURN_USER);
     t->content = keep_parts(st, m->content);
     t->tokens = m->tokens;
+    r->think = m->think;
     r->rounds = 0;
     r->repeats = 0;
     r->last_calls = (str){ "", 0 };
