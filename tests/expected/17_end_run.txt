@@ -138,6 +138,7 @@
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"end_run","run":"r3","now":3003}}
 > {"v":1,"kind":"cancel","run":"r3","ids":[19]}
 > {"v":1,"kind":"show","run":"r3","event":"stopped"}
+> {"v":1,"kind":"clear_cache","run":"r3","slot":0}
 < {"v":1,"kind":"model_replied","run":"r3","re":19,"parts":[{"type":"text","text":"too late"}],"now":3004}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r3","re":19,"parts":[{"type":"text","text":"too late"}],"now":3004}}
 # Now the seventeenth fits.
@@ -147,6 +148,7 @@
 # r3 starts over, with no history: its request has one turn.
 < {"v":1,"kind":"end_run","run":"r0","now":3006}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"end_run","run":"r0","now":3006}}
+> {"v":1,"kind":"clear_cache","run":"r0","slot":0}
 < {"v":1,"kind":"user_said","run":"r3","parts":[{"type":"text","text":"new"}],"now":3007}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r3","parts":[{"type":"text","text":"new"}],"now":3007}}
 > {"v":1,"kind":"call_model","id":21,"run":"r3","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"new"}]}]}}

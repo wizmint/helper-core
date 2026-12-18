@@ -120,6 +120,12 @@ void model_free(helper_model *m)
     free(m);
 }
 
+void model_clear_cache(helper_model *m)
+{
+    (void)m;
+    printf("[fake] cache cleared\n");
+}
+
 /* Shows the pieces under `key` one by one; 0 when the user stopped the reply on the way. */
 static int stream(yyjson_val *reply, const char *key, int reasoning, size_t *shown, size_t interrupt_after,
                   int presses, volatile sig_atomic_t *stop, generate_progress progress, void *ctx, int *tokens)

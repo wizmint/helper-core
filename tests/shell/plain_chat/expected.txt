@@ -9,6 +9,8 @@
 [33m/tools[0m         list the tools the model is offered. [33m/tools off[0m stops offering
                them, which makes each request smaller; [33m/tools on[0m brings them
                back. Kept for later sessions.
+[33m/new[0m           start a new conversation: the old one is gone for good, from the
+               model's memory too, and the screen is cleared
 [33m/forget[0m        the model forgets the conversation so far
 [33m/remember[0m      it remembers it again, as much as fits
 [33m/quit[0m          quit; so do [33m/exit[0m, [33mquit[0m, [33mexit[0m, an empty line and [33mCtrl-D[0m

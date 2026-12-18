@@ -44,6 +44,9 @@ int model_inspect(const char *path, model_info *out);
 helper_model *model_load(const char *path, int context, char *err, size_t errlen);
 void model_free(helper_model *m);
 
+/* Empties the model's memory of what it was sent, so nothing of a finished conversation stays in it. */
+void model_clear_cache(helper_model *m);
+
 typedef enum { GENERATE_DONE, GENERATE_STOPPED, GENERATE_FAILED } generate_status;
 
 /* What the reply has added since the last call, as it is generated, for showing only: tool calls are left out, and

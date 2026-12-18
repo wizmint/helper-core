@@ -1,0 +1,7 @@
+Q1
+Q2
+/forget
+/new
+Q3
+/remember
+Q4

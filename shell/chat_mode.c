@@ -43,12 +43,14 @@ static markup_style REPLY_STYLE = { .bold = "" }, REASONING_STYLE = { .bold = ""
  * dark grey that still reads on a black background. */
 static const char *YOU = "", *COMMAND = "", *REASONING = "", *NOTE = "", *BOLD = "", *PLAIN = "";
 static volatile sig_atomic_t colored;   /* colors are on: the terminal may be in one, put it back before quitting */
+static int screen;   /* the output is a terminal (or the tests say to act as if), so it can be cleared */
 
 static void use_colors(void)
 {
     const char *no = getenv("NO_COLOR"), *force = getenv("CLICOLOR_FORCE");   /* force: for the shell's tests */
     int forced = force != NULL && *force != '\0' && strcmp(force, "0") != 0;
-    if ((!platform_stdout_is_terminal() && !forced) || (no != NULL && *no != '\0'))
+    screen = platform_stdout_is_terminal() || forced;
+    if (!screen || (no != NULL && *no != '\0'))
         return;
     REPLY_STYLE = (markup_style){
         .bold = "\033[1;97m", .unbold = "\033[22;39m", .italic = "\033[3m", .unitalic = "\033[23m",
@@ -646,6 +648,8 @@ static int deliver(shell *sh, helper_core *core, char *msg)
             tool(sh, e);
         else if (strcmp(kind, "save_setting") == 0)
             save_setting(sh, e);
+        else if (strcmp(kind, "clear_cache") == 0 && sh->model != NULL)
+            model_clear_cache(sh->model);
         /* cancel: nothing here runs in the background, so there is nothing left to cancel */
     }
     yyjson_doc_free(doc);
@@ -788,6 +792,19 @@ static int setting_command(shell *sh, helper_core *core, char *line, const char 
     return push(&sh->q, finish(d, root)) && drain(sh, core);
 }
 
+/* "/new": the conversation ends (the core forgets it, and has the model's cache emptied), and the screen and its
+ * scrollback are wiped, so it starts from nothing. */
+static int new_command(shell *sh, helper_core *core)
+{
+    yyjson_mut_val *root;
+    yyjson_mut_doc *d = message("end_run", &root);
+    yyjson_mut_obj_add_str(d, root, "run", "main");
+    int ok = push(&sh->q, finish(d, root)) && drain(sh, core);
+    if (ok && screen)
+        printf("\033[H\033[2J\033[3J");
+    return ok;
+}
+
 /* "/forget" and "/remember": for the conversation, which is the run "main". */
 static int run_command(shell *sh, helper_core *core, const char *kind)
 {
@@ -870,6 +887,8 @@ static void help(void)
                             "Kept for later sessions; `/memory` alone shows it.");
     help_entry("/tools", "list the tools the model is offered. `/tools off` stops offering them, which makes "
                          "each request smaller; `/tools on` brings them back. Kept for later sessions.");
+    help_entry("/new", "start a new conversation: the old one is gone for good, from the model's memory too, and "
+                       "the screen is cleared");
     help_entry("/forget", "the model forgets the conversation so far");
     help_entry("/remember", "it remembers it again, as much as fits");
     help_entry("/quit", "quit; so do `/exit`, `quit`, `exit`, an empty line and `Ctrl-D`");
@@ -923,6 +942,8 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
                 ok = setting_command(&sh, core, line, "memory", "exchanges");
             else if (names(line, "/tools"))
                 ok = setting_command(&sh, core, line, "tools", "state");
+            else if (is_word(line, "/new"))
+                ok = new_command(&sh, core);
             else if (is_word(line, "/forget"))
                 ok = run_command(&sh, core, "forget");
             else if (is_word(line, "/remember"))

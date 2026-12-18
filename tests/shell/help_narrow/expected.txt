@@ -14,6 +14,10 @@
                them, which makes each request
                smaller; [33m/tools on[0m brings them
                back. Kept for later sessions.
+[33m/new[0m           start a new conversation: the old
+               one is gone for good, from the
+               model's memory too, and the screen
+               is cleared
 [33m/forget[0m        the model forgets the conversation
                so far
 [33m/remember[0m      it remembers it again, as much as

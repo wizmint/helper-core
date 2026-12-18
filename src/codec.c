@@ -637,7 +637,7 @@ static const char *const effect_names[] = {
     [EFFECT_CALL_MODEL] = "call_model",         [EFFECT_RUN_TOOL] = "run_tool",
     [EFFECT_CANCEL] = "cancel",                 [EFFECT_SHOW] = "show",
     [EFFECT_APPEND_LOG] = "append_log",         [EFFECT_ERROR] = "error",
-    [EFFECT_SAVE_SETTING] = "save_setting",
+    [EFFECT_SAVE_SETTING] = "save_setting",     [EFFECT_CLEAR_CACHE] = "clear_cache",
 };
 
 static const char *const show_names[] = {
@@ -732,6 +732,9 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
         break;
     case EFFECT_ERROR:
         add_str(d, o, "reason", e->text);
+        break;
+    case EFFECT_CLEAR_CACHE:
+        yyjson_mut_obj_add_int(d, o, "slot", e->slot);
         break;
     case EFFECT_SAVE_SETTING:
         add_str(d, o, "key", e->text);

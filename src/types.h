@@ -272,6 +272,7 @@ typedef enum {
     EFFECT_APPEND_LOG,
     EFFECT_ERROR,
     EFFECT_SAVE_SETTING,
+    EFFECT_CLEAR_CACHE,   /* the model's memory of what it was sent, for `slot`, holds nothing of an ended run */
 } effect_kind;
 
 typedef enum {

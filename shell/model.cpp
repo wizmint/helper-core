@@ -174,6 +174,14 @@ helper_model *model_load(const char *path, int context, char *err, size_t errlen
     }
 }
 
+void model_clear_cache(helper_model *m)
+{
+    if (m == nullptr)
+        return;
+    llama_memory_clear(llama_get_memory(m->ctx), true);
+    m->cached.clear();
+}
+
 void model_free(helper_model *m)
 {
     if (m == nullptr)

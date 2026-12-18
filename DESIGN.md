@@ -139,7 +139,7 @@ These are the places where later features plug in. Version 0 builds all of them 
 | `model_replied(run, parts, tool_calls, tokens)` | `run_tool(run, call)` |
 | `tool_finished(run, call, parts)` | `show(run, event)` |
 | `stop(run)`, `end_run(run)` | `append_log(messages)` |
-| `memory(exchanges)`, `forget(run)`, `remember(run)`, `tools(state)`, `settings(memory, tools)` | `save_setting(key, value)` |
+| `memory(exchanges)`, `forget(run)`, `remember(run)`, `tools(state)`, `settings(memory, tools)` | `save_setting(key, value)`, `clear_cache(slot)` |
 | `feedback(run, item, signal)` | `error(message, reason)` |
 
 **What the model remembers is the user's choice.** By default each call sends as much of the conversation as fits
@@ -156,6 +156,10 @@ what the file holds as `settings` at the start, which the core takes without sav
 long tool instructions a model's chat template adds for them; a tool the model calls anyway gets a result saying
 the user turned them off. `tools(on)` brings them back, and `tools` alone lists them. It is saved like `memory`;
 the terminal shell has it as `/tools`.
+
+**A new conversation leaves nothing behind.** `end_run` forgets the run, and when a model is loaded the core also
+asks for its cache to be emptied (`clear_cache`), so nothing of the old conversation stays in the model's memory
+either. The terminal shell's `/new` sends it and wipes the screen and its scrollback.
 
 Every message carries `version`, `kind`, `run` (where it applies), `id` and `now`. Every effect carries `version`,
 `kind`, `run` and `id`. A result whose effect ID is not pending (a tool that finished after Stop, a reply for a

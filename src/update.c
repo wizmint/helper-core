@@ -743,7 +743,8 @@ static void on_remember(step *st, const message *m)
     note(st, r->id, STR("the model remembers the conversation again, as much of it as fits"));
 }
 
-/* A run that is over: stopped first if it is busy, then forgotten, history and all, which frees its place. */
+/* A run that is over: stopped first if it is busy, then forgotten, history and all, which frees its place. The
+ * model's cache of it goes too, so nothing of it is left anywhere (one slot for now: section 10). */
 static void on_end_run(step *st, const message *m)
 {
     core_state *s = st->s;
@@ -756,6 +757,8 @@ static void on_end_run(step *st, const message *m)
     for (; i + 1 < s->nruns; i++)
         s->runs[i] = s->runs[i + 1];
     s->nruns--;
+    if (s->model == MODEL_READY)
+        emit(st, EFFECT_CLEAR_CACHE, m->run)->slot = 0;
 }
 
 /* ---- the model (rule 12, section 10) ---- */
