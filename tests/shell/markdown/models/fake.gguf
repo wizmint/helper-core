@@ -1,0 +1,56 @@
+{
+ "bytes": 1000000,
+ "ctx_max": 32768,
+ "replies": [
+  {
+   "text": [
+    "#",
+    " Magnetars\n",
+    "\nA **magnetar** is a neutron star.\n\n## Key ",
+    "facts\n",
+    "- Field: ~~weak~~ *strong*\n",
+    "  - nested _item_\n",
+    "* star bullet\n",
+    "+ plus bullet\n",
+    "1. first\n",
+    "10) tenth\n",
+    "\n",
+    "--",
+    "-\n",
+    "> A quote with a\n",
+    "> - list in it\n",
+    "### Small heading with **bold** inside\n",
+    "#hashtag is not a heading\n",
+    "2 ** 3 and \\*not italic\\* and a\\_b\n",
+    "| a | b |\n|---|---|\n",
+    "***\n",
+    "Done."
+   ]
+  },
+  {
+   "text": [
+    "Here:\n",
+    "``",
+    "`py",
+    "thon\n",
+    "def f(x):\n",
+    "    return x * 2  # **not bold**\n",
+    "```\n",
+    "~~~\n",
+    "no language\n",
+    "~~~\n",
+    "After the code."
+   ]
+  },
+  {
+   "reasoning": [
+    "## Plan\n",
+    "- check **one**\n",
+    "- then `two`\n"
+   ],
+   "text": [
+    "# Answer\nYes."
+   ]
+  }
+ ]
+}

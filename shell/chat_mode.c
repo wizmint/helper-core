@@ -11,7 +11,7 @@
  * stopped, so it is not sent as new questions. /help lists the commands.
  *
  * Colors: what the user types is blue, commands yellow, the model's reasoning dark grey, the shell's own notes dim.
- * The model's **bold**, *italic*, _underline_ and `code` are shown as styles (markup.c).
+ * The model's Markdown (headings, lists, quotes, code, **bold** and the rest) is shown with styles (markup.c).
  * None when the output is not a terminal (unless CLICOLOR_FORCE is set) or NO_COLOR is set (no-color.org).
  */
 #include "chat_mode.h"
@@ -33,10 +33,11 @@
 
 static volatile sig_atomic_t interrupted, generating;
 
-/* Markdown emphasis (markup.h): in a reply, bold is also white; in reasoning everything keeps its grey, and the
- * shell resets the color after each piece. `code` is on a dark grey background in both. */
-static markup_style REPLY_STYLE = { "", "", "", "", "", "", "", "", false };
-static markup_style REASONING_STYLE = { "", "", "", "", "", "", "", "", true };
+/* Markdown (markup.h): in a reply, bold and headings are also white; in reasoning everything keeps its grey, and
+ * the shell resets the color after each piece. Code is on a dark grey background in both. Without colors, the text
+ * as the model wrote it. */
+static markup_style REPLY_STYLE = { .bold = "" }, REASONING_STYLE = { .bold = "" };
+#define RULE "────────────────────────────────────────"
 
 /* The colors, as terminal escapes; all "" without color (use_colors). 256-color codes: 75 is a light sky blue, 242 a
  * dark grey that still reads on a black background. */
@@ -49,10 +50,19 @@ static void use_colors(void)
     int forced = force != NULL && *force != '\0' && strcmp(force, "0") != 0;
     if ((!platform_stdout_is_terminal() && !forced) || (no != NULL && *no != '\0'))
         return;
-    REPLY_STYLE = (markup_style){ "\033[1;97m", "\033[22;39m", "\033[3m", "\033[23m", "\033[4m", "\033[24m",
-                                  "\033[48;5;236m", "\033[49m", false };
-    REASONING_STYLE = (markup_style){ "\033[1m", "\033[22m", "\033[3m", "\033[23m", "\033[4m", "\033[24m",
-                                      "\033[48;5;236m", "\033[49m", true };
+    REPLY_STYLE = (markup_style){
+        .bold = "\033[1;97m", .unbold = "\033[22;39m", .italic = "\033[3m", .unitalic = "\033[23m",
+        .strike = "\033[9m", .unstrike = "\033[29m", .code = "\033[48;5;236m", .uncode = "\033[49m",
+        .heading = { "\033[1;4;97m", "\033[1;97m", "\033[1m" }, .unheading = "\033[22;24;39m",
+        .faint = "\033[38;5;242m", .unfaint = "\033[39m", .bullet = "•", .quote = "│", .rule = RULE,
+    };
+    REASONING_STYLE = (markup_style){
+        .bold = "\033[1m", .unbold = "\033[22m", .italic = "\033[3m", .unitalic = "\033[23m",
+        .strike = "\033[9m", .unstrike = "\033[29m", .code = "\033[48;5;236m", .uncode = "\033[49m",
+        .heading = { "\033[1;4m", "\033[1m", "\033[1m" }, .unheading = "\033[22;24m",
+        .faint = "\033[2m", .unfaint = "\033[22m", .bullet = "•", .quote = "│", .rule = RULE,
+        .reset_between_pieces = true,
+    };
     YOU = "\033[38;5;75m";
     COMMAND = "\033[33m";
     REASONING = "\033[38;5;242m";
