@@ -723,14 +723,21 @@ static char *settings_message(const char *path)
 {
     int missing;
     yyjson_mut_doc *file = path != NULL ? read_json(path, &missing) : NULL;
-    yyjson_mut_val *saved = file != NULL ? yyjson_mut_obj_get(yyjson_mut_doc_get_root(file), "memory") : NULL;
+    yyjson_mut_val *all = file != NULL ? yyjson_mut_doc_get_root(file) : NULL;
+    static const char *const keys[] = { "memory", "tools" };
     char *out = NULL;
-    if (saved != NULL) {
-        yyjson_mut_val *root;
-        yyjson_mut_doc *d = message("settings", &root);
-        yyjson_mut_obj_add_val(d, root, "memory", yyjson_mut_val_mut_copy(d, saved));
-        out = finish(d, root);
+    yyjson_mut_val *root;
+    yyjson_mut_doc *d = NULL;
+    for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
+        yyjson_mut_val *saved = all != NULL ? yyjson_mut_obj_get(all, keys[i]) : NULL;
+        if (saved == NULL)
+            continue;
+        if (d == NULL)
+            d = message("settings", &root);
+        yyjson_mut_obj_add_val(d, root, keys[i], yyjson_mut_val_mut_copy(d, saved));
     }
+    if (d != NULL)
+        out = finish(d, root);
     yyjson_mut_doc_free(file);
     return out;
 }
@@ -770,14 +777,14 @@ static void save_setting(shell *sh, yyjson_val *effect)
         printf("%scould not save this setting in %s: it holds until you quit%s\n", NOTE, sh->settings_path, PLAIN);
 }
 
-/* "/memory" with what the user typed after it, if anything, for the core to judge and to answer. */
-static int memory_command(shell *sh, helper_core *core, char *line)
+/* "/memory" and "/tools" with what the user typed after them, if anything, for the core to judge and to answer. */
+static int setting_command(shell *sh, helper_core *core, char *line, const char *kind, const char *field)
 {
     const char *arg = argument(line);
     yyjson_mut_val *root;
-    yyjson_mut_doc *d = message("memory", &root);
+    yyjson_mut_doc *d = message(kind, &root);
     if (arg[0] != '\0')
-        yyjson_mut_obj_add_strcpy(d, root, "exchanges", arg);
+        yyjson_mut_obj_add_strcpy(d, root, field, arg);
     return push(&sh->q, finish(d, root)) && drain(sh, core);
 }
 
@@ -861,6 +868,8 @@ static void help(void)
     help_entry("/memory N", "send the model only your new message and the last N exchanges (a question and its "
                             "answer). `/memory 0` sends only the new message, `/memory auto` as much as fits. "
                             "Kept for later sessions; `/memory` alone shows it.");
+    help_entry("/tools", "list the tools the model is offered. `/tools off` stops offering them, which makes "
+                         "each request smaller; `/tools on` brings them back. Kept for later sessions.");
     help_entry("/forget", "the model forgets the conversation so far");
     help_entry("/remember", "it remembers it again, as much as fits");
     help_entry("/quit", "quit; so do `/exit`, `quit`, `exit`, an empty line and `Ctrl-D`");
@@ -911,7 +920,9 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
             if (is_word(line, "/help"))
                 help();
             else if (names(line, "/memory"))
-                ok = memory_command(&sh, core, line);
+                ok = setting_command(&sh, core, line, "memory", "exchanges");
+            else if (names(line, "/tools"))
+                ok = setting_command(&sh, core, line, "tools", "state");
             else if (is_word(line, "/forget"))
                 ok = run_command(&sh, core, "forget");
             else if (is_word(line, "/remember"))

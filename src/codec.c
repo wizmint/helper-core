@@ -359,6 +359,7 @@ static const struct {
     { "forget", MSG_FORGET },
     { "remember", MSG_REMEMBER },
     { "settings", MSG_SETTINGS },
+    { "tools", MSG_TOOLS },
 };
 
 /* A setting's value as text, whatever JSON it came as, for the core to judge: a string as it is, a number in
@@ -422,7 +423,10 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
     case MSG_MEMORY:
         return get_setting_text(r, root, "exchanges", &m->setting);
     case MSG_SETTINGS:
-        return get_setting_text(r, root, "memory", &m->setting);
+        return get_setting_text(r, root, "memory", &m->setting)
+            && get_setting_text(r, root, "tools", &m->tools_setting);
+    case MSG_TOOLS:
+        return get_setting_text(r, root, "state", &m->setting);
     case MSG_REGISTRY:
         return get_registry(r, root, m);
     case MSG_FEEDBACK:
@@ -731,8 +735,8 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
         break;
     case EFFECT_SAVE_SETTING:
         add_str(d, o, "key", e->text);
-        if (e->value < 0)
-            yyjson_mut_obj_add_str(d, o, "value", "auto");
+        if (e->value_text.p != NULL)
+            add_str(d, o, "value", e->value_text);
         else
             yyjson_mut_obj_add_uint(d, o, "value", (uint64_t)e->value);
         break;

@@ -209,6 +209,8 @@ typedef struct {
     size_t nruns;
     profile profile;
     long memory;            /* past exchanges sent with each new message; -1 for as many as fit (rule 10) */
+    bool tools_off;         /* the user turned the tools off: calls go without them, and the model is told they
+                               are off if it calls one anyway */
 } core_state;
 
 /* ---- messages (shell to core) ---- */
@@ -230,6 +232,7 @@ typedef enum {
     MSG_FORGET,
     MSG_REMEMBER,
     MSG_SETTINGS,
+    MSG_TOOLS,
 } message_kind;
 
 typedef struct {
@@ -243,8 +246,9 @@ typedef struct {
     long tokens;          /* -1 when not given */
     bool ok;
     bool think;           /* user_said: the user asks the model to reason */
-    str setting;          /* memory: what the user asked for, as typed ("5", "auto"); settings: the saved memory
-                             setting. NULL .p when not given */
+    str setting;          /* memory, tools: what the user asked for, as typed ("5", "auto", "off"); settings: the
+                             saved memory setting. NULL .p when not given */
+    str tools_setting;    /* settings: the saved tools setting; NULL .p when not given */
     str model;
     str adapter;
     str reason;
@@ -312,8 +316,9 @@ typedef struct {
     bool ok;
     /* append_log, error */
     str logged;
-    /* save_setting: text is the setting's name; its value is this number, or "auto" when it is -1 */
+    /* save_setting: text is the setting's name; its value is value_text when that is given, else this number */
     long value;
+    str value_text;
 } effect;
 
 typedef struct {

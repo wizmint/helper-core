@@ -176,9 +176,15 @@ static run *find_run(core_state *s, str id)
     return NULL;
 }
 
-static bool tool_known(const run *r, str name)
+/* The tools a call offers the model: the run's, or none when the user turned them off. */
+static size_t offered(const core_state *s, const run *r)
 {
-    for (size_t i = 0; i < r->ntools; i++)
+    return s->tools_off ? 0 : r->ntools;
+}
+
+static bool tool_known(const core_state *s, const run *r, str name)
+{
+    for (size_t i = 0; i < offered(s, r); i++)
         if (str_eq(r->tools[i].name, name))
             return true;
     return false;
@@ -205,10 +211,10 @@ static long turn_tokens(const turn *t)
     return n;
 }
 
-static long tools_tokens(const run *r)
+static long tools_tokens(const core_state *s, const run *r)
 {
     size_t bytes = 0;
-    for (size_t i = 0; i < r->ntools; i++)
+    for (size_t i = 0; i < offered(s, r); i++)
         bytes += r->tools[i].name.n + r->tools[i].description.n + r->tools[i].schema.n;
     return (long)(bytes / 4);
 }
@@ -217,7 +223,7 @@ static long tools_tokens(const run *r)
 static long turns_budget(const step *st, const run *r)
 {
     const profile *p = &st->s->profile;
-    return st->s->plan.context - p->max_reply_tokens - (long)(p->system.n / 4) - tools_tokens(r);
+    return st->s->plan.context - p->max_reply_tokens - (long)(p->system.n / 4) - tools_tokens(st->s, r);
 }
 
 /* The oldest turn the user lets the model see: nothing the user asked it to forget, and no more than the
@@ -337,8 +343,8 @@ static void call_model(step *st, run *r)
     e->first = from;
     e->last = r->last;
     e->system = p->system;
-    e->tools = r->tools;
-    e->ntools = r->ntools;
+    e->ntools = offered(st->s, r);
+    e->tools = e->ntools ? r->tools : NULL;
     e->role = p->role;
     e->adapter = p->adapter;
     e->max_tokens = p->max_reply_tokens;
@@ -403,7 +409,10 @@ static void start_tools(step *st, run *r, tool_calls calls)
         const tool_call *c = &calls.at[i];
         pending_call *pc = &r->calls[r->ncalls++];
         *pc = (pending_call){ .call_id = c->id, .name = c->name, .stage = CALL_PROPOSED };
-        if (!tool_known(r, c->name)) {
+        if (st->s->tools_off) {
+            pc->stage = CALL_FAILED;
+            pc->result = one_text(st, STR("error: the user has turned the tools off"));
+        } else if (!tool_known(st->s, r, c->name)) {
             pc->stage = CALL_FAILED;
             pc->result = one_text(st, concat(st, STR("error: there is no tool named "), c->name));
         } else if (!c->args_ok) {
@@ -614,16 +623,78 @@ static void on_memory(step *st, const message *m)
     st->s->memory = memory;
     note(st, (str){ NULL, 0 }, memory_said(st, memory, true));
     effect *e = emit(st, EFFECT_SAVE_SETTING, (str){ NULL, 0 });
-    if (e != NULL) {
-        e->text = STR("memory");
-        e->value = memory;
+    e->text = STR("memory");
+    e->value = memory;
+    if (memory < 0)
+        e->value_text = STR("auto");
+}
+
+/* ---- the tools the model is offered ---- */
+
+/* The tools, one to a line, and whether they are on. */
+static str tools_said(step *st, bool now)
+{
+    const profile *p = &st->s->profile;
+    if (p->ntools == 0)
+        return STR("there are no tools");
+    str out = st->s->tools_off ? (now ? STR("tools are now off; the model will not be offered:")
+                                      : STR("tools are off; the model is not offered:"))
+                               : (now ? STR("tools are now on; the model is offered:")
+                                      : STR("tools are on; the model is offered:"));
+    for (size_t i = 0; i < p->ntools; i++)
+        out = said(st, said(st, said(st, said(st, out, STR("\n  ")), p->tools[i].name), STR(": ")),
+                   p->tools[i].description);
+    return out;
+}
+
+static bool tools_of(str s, bool *off)
+{
+    if (str_eq(s, STR("on")) || str_eq(s, STR("off"))) {
+        *off = str_eq(s, STR("off"));
+        return true;
     }
+    return false;
+}
+
+/* "on" or "off" for every run from its next call, kept for later sessions; without a value, the list. */
+static void on_tools(step *st, const message *m)
+{
+    if (m->setting.p == NULL) {
+        note(st, (str){ NULL, 0 }, tools_said(st, false));
+        return;
+    }
+    bool off;
+    if (!tools_of(m->setting, &off)) {
+        show(st, (str){ NULL, 0 }, SHOW_ERROR, STR("the tools setting takes on or off"));
+        return;
+    }
+    st->s->tools_off = off;
+    note(st, (str){ NULL, 0 }, tools_said(st, true));
+    effect *e = emit(st, EFFECT_SAVE_SETTING, (str){ NULL, 0 });
+    e->text = STR("tools");
+    e->value_text = off ? STR("off") : STR("on");
 }
 
 /* The settings kept from an earlier session, at the start: taken as they are, nothing to save. A wrong one is
  * said and left at its default. */
+static void settings_tools(step *st, str saved)
+{
+    bool off;
+    if (saved.p == NULL)
+        return;
+    if (!tools_of(saved, &off)) {
+        show(st, (str){ NULL, 0 }, SHOW_ERROR, STR("the saved tools setting is not on or off: the tools are on"));
+        st->s->tools_off = false;
+        return;
+    }
+    st->s->tools_off = off;
+    if (off)
+        note(st, (str){ NULL, 0 }, STR("tools are off"));
+}
+
 static void on_settings(step *st, const message *m)
 {
+    settings_tools(st, m->tools_setting);
     if (m->setting.p == NULL)
         return;
     long memory = memory_of(m->setting);
@@ -863,6 +934,7 @@ bool core_update(const core_state *state, const message *m, core_memory mem, cor
     case MSG_FORGET:        on_forget(&st, m); break;
     case MSG_REMEMBER:      on_remember(&st, m); break;
     case MSG_SETTINGS:      on_settings(&st, m); break;
+    case MSG_TOOLS:         on_tools(&st, m); break;
     case MSG_FEEDBACK:      break;   /* kept in the log (rule 7); nothing to decide yet */
     }
     return !st.failed;

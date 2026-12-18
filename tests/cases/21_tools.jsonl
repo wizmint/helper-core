@@ -1,0 +1,23 @@
+# The tools setting is the core's. tools without a state lists them; off sends calls without tools (and without
+# their room in the budget); a tool the model calls anyway is refused with a result saying so; on brings them
+# back. Changes are saved; saved settings at the start are taken without saving; wrong ones are refused.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":17179869184,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"m","path":"m.gguf","bytes":1000000000,"ctx_max":32768}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1003}
+{"v":1,"kind":"tools","now":2000}
+{"v":1,"kind":"tools","state":"off","now":2001}
+# The call has no tools; the model calls the clock anyway and is told the tools are off.
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"What time is it?"}],"now":2002}
+{"v":1,"kind":"model_replied","run":"r1","re":3,"tool_calls":[{"id":"c1","name":"clock","args":{}}],"now":2003}
+{"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"I cannot tell."}],"now":2004}
+{"v":1,"kind":"tools","state":"maybe","now":2005}
+{"v":1,"kind":"tools","state":"on","now":2006}
+# On again: the next call offers both tools.
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"And now?"}],"now":2007}
+{"v":1,"kind":"model_replied","run":"r1","re":5,"parts":[{"type":"text","text":"Ask the clock."}],"now":2008}
+# Saved at the start: off is taken and said, nothing saved; a wrong one is said and the tools are on.
+{"v":1,"kind":"settings","tools":"off","memory":"auto","now":3000}
+{"v":1,"kind":"tools","now":3001}
+{"v":1,"kind":"settings","tools":7,"now":3002}
+{"v":1,"kind":"tools","now":3003}
