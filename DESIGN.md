@@ -1,0 +1,223 @@
+# agent-core: design
+
+A small, portable core for running local language models as agents. It finds out what hardware is there, decides
+which model to load and how, and runs the agent loop. It decides; it never does. Everything it wants done (load a
+model, call it, run a tool, save, show something) it returns as data for the platform's shell to carry out.
+
+`agent-core` is a working name until the app has its own.
+
+## 1. Goals
+
+- **Bare and small.** Plain C (C11), on top of llama.cpp. No framework, no runtime, no dependency beyond llama.cpp
+  and one small JSON library. Version 0 is about 2,000 lines; the full orchestration about 3,500.
+- **Runs everywhere.** iOS and iPadOS, macOS, Windows, Linux, Android: the same core on all of them.
+- **Cannot be disturbed by side effects.** The core performs no I/O of any kind. CI enforces it (section 9).
+- **Grows by adding, never by rebuilding.** Every later feature is new message kinds, new effect kinds and new
+  cases in `update`. The interface, the existing cases, the shells and saved data never change for it (section 6).
+- **Open source under the MIT licence,** as llama.cpp is. The core and its terminal shell are public. Graphical
+  front ends are separate and private.
+
+## 2. The shape: functional core, imperative shell
+
+```
+            messages (JSON)                     effects (JSON)
+  shell  ------------------->   agent-core   ------------------->  shell
+ (does)                         (decides)                          (does)
+   ^                                                                 |
+   +-------- results of effects come back as new messages -----------+
+```
+
+The core is one pure function:
+
+```c
+update(state, message) -> (state, effects)
+```
+
+- It reads no clock, opens no file or socket, starts no thread, takes no lock, makes no random number. Time,
+  token counts and results come in as messages; IDs come from a counter in the state.
+- The same messages in the same order always give the same state and the same effects. That is what makes the
+  log (rule 9) replayable and every behavior testable in milliseconds with a scripted fake model.
+- The shell is single-threaded towards the core: it hands it one message at a time from one queue. All parallel
+  work (several generations, tool calls, timers) happens in the shell and comes back as messages. A run is an actor:
+  the core is its mailbox and logic, the shell its workers.
+
+## 3. The C interface
+
+The whole public interface, in `include/agent_core.h`:
+
+```c
+typedef struct core core;
+
+core *core_new(const char *config_json);
+char *core_send(core *c, const char *message_json);   /* returns {"effects": [...]} */
+void  core_free_str(char *s);                          /* frees what core_send returned */
+void  core_free(core *c);
+```
+
+- Messages and effects cross the boundary as JSON. Adding a message kind, an effect kind or a field never changes
+  these four functions, so it never breaks a shell or a binding.
+- Every platform can call C: Swift directly, C# through P/Invoke, Kotlin through a small JNI shim, Rust and C
+  shells directly. No binding generator.
+- `core_send` is called from one thread at a time.
+
+## 4. Memory
+
+C without crashes, by rule:
+
+- **Arenas.** The core never calls `malloc`. Each step allocates from an arena; the state built by `update` lives
+  in a fresh arena and the old state's arena is dropped in one call. No piece-by-piece `free`, so no use-after-free
+  and no leaks on error paths.
+- **No bare C strings.** Text is a pointer and a length, bounds-checked where it is read. Model output is untrusted
+  input.
+- **One owner per allocation crossing the interface:** whatever `core_send` returns, the caller frees with
+  `core_free_str`.
+- **Checked in CI:** AddressSanitizer and UndefinedBehaviorSanitizer on every test, fuzzing of the JSON codec and
+  every parser, `-Wall -Wextra -Werror`, clang-tidy (section 9).
+
+## 5. What is where
+
+| Core (pure, decides) | Shell (per platform, does) | llama.cpp (used, never rebuilt) |
+|---|---|---|
+| The turn loop and every run's state | Feeding messages in, performing effects | Inference on CPU and GPU (Metal, CUDA, Vulkan) |
+| The model plan: which model, quantization, context, slots | Probing hardware (ggml's device API, OS calls) | Loading GGUF files, memory-mapped |
+| Context fitting and compaction | Files, network, timers, threads, notifications | Chat templates, each model's tool-call format |
+| Tool specs, tool-call stages, limits | Running tools, MCP clients | Fitting layers and context to device memory |
+| The slot scheduler | The UI | LoRA adapters at runtime |
+| Policies: retries, the notification gate, memory | Tokenizing (reports counts to the core) | Per-sequence cache save and restore |
+
+**The rule about llama.cpp:** never build what it does. If it ships something in the core's layer that works
+in-process on an iPad, delete ours and use theirs. Today its agent features (`--tools`, `--agent`, MCP) live in
+`llama-server` and its web page, which iOS cannot host; `libllama` stays at the inference level.
+
+## 6. The fourteen rules
+
+These are the places where later features plug in. Version 0 builds all of them into the types and fills only a few.
+
+1. **Many runs at once.** The state holds runs keyed by ID, each with an optional parent. Every message and effect
+   names its run. Stopping a run stops its children.
+2. **Content is a list of parts:** text, image, file reference, reasoning. Never a bare string.
+3. **Time is an input.** Messages carry `now`; timers are a `set_timer` effect and a `timer_fired` message.
+4. **Agents are data:** a spec of prompt, tools, limits, budgets, model role and adapter, passed in.
+5. **The shell counts tokens** and reports the counts; the core budgets context with them.
+6. **Everything carries a version:** messages, effects, saved logs. The schema only grows. An unknown message gets
+   an error effect, never a crash.
+7. **Feedback is recorded** from the first version: kept, dismissed, approved, corrected, rewritten.
+8. **Every reply records the model and adapter that wrote it.**
+9. **The message log is the record.** The state is the log run through `update`. Saving is `append_log`. Rewind,
+   forking a conversation, crash recovery, debugging a bad session and training data all come from replaying it.
+10. **The start of the context stays stable,** so the model's prompt cache stays valid: compaction is rare and in
+    large chunks, the system prompt and tool list are never touched, and everything else is appended.
+11. **A tool call moves through stages:** proposed, (hook), (approval), running, (progress), then done, failed or
+    cancelled. Hooks, permission prompts, sandboxing and progress plug in at a stage.
+12. **Models are called by role** (`main`, `fast`, `vision`, `embed`). The plan maps roles to loaded models, with
+    fallbacks when a role's model is not installed.
+13. **A run's tool set can change while it runs** (tools loaded on demand, MCP servers connecting and leaving).
+14. **A scheduler hands out model slots:** foreground before background, runs kept on their slot so their cache stays
+    warm, slots parked and restored when needed.
+
+## 7. Messages and effects in version 0
+
+| Messages (shell to core) | Effects (core to shell) |
+|---|---|
+| `inventory(models)`, `hardware_detected(profile)` | `probe_hardware` |
+| `model_loaded`, `model_failed(reason)` | `load_model(plan)` |
+| `user_said(run, parts)` | `call_model(run, role, slot, request)` |
+| `model_replied(run, parts, tool_calls, tokens)` | `run_tool(run, call)` |
+| `tool_finished(run, call, parts)` | `show(run, event)` |
+| `stop(run)` | `append_log(messages)` |
+| `feedback(run, item, signal)` | `error(message, reason)` |
+
+Every message carries `version`, `kind`, `run` (where it applies), `id` and `now`. Every effect carries `version`,
+`kind`, `run` and `id`. A result whose effect ID is not pending (a tool that finished after Stop, a reply for a
+turn already over) is ignored.
+
+**The turn loop:**
+
+```
+READY          on user_said      -> build request, emit call_model           -> WAITING_MODEL
+WAITING_MODEL  on model_replied  -> tool calls: check each, emit run_tool    -> WAITING_TOOLS
+                                    text:       emit show, append_log        -> READY
+WAITING_TOOLS  on tool_finished  -> all in: emit call_model                  -> WAITING_MODEL
+any            on stop           -> drop pending ids, emit show(stopped)     -> READY
+any            on stale id       -> ignore
+```
+
+Limits: tool rounds per turn, and a model repeating the same call ends the turn cleanly. An unknown tool or bad
+arguments go back to the model as an error result, never a crash.
+
+**Version 0 does:** one run, one model with every role pointing at it, one slot, a clock and a calculator as tools in
+the terminal shell (section 12), which comes before any other shell. **It defines but does not fill:** everything else in section 6.
+
+## 8. How later features fit
+
+| Feature | Added as |
+|---|---|
+| Streaming | `model_delta` messages |
+| Conversations (load, list, resume) | replaying the log (rule 9) |
+| Approval before risky tools | the approval stage (rule 11): `need_approval` effect, `user_answered` message |
+| Constrained output for small models | a grammar or JSON schema in `call_model` |
+| Steering mid-turn | a message to a running run |
+| MCP | `tools_available` messages (rule 13); the shell routes `run_tool` to the server |
+| Several models, swapping | roles and fallbacks (rule 12), plan and scheduler, with a guard against thrashing |
+| Slots and background tasks | runs (rule 1), timers (rule 3), the scheduler (rule 14); restart is log replay |
+| Memory notes and consolidation | a background run with its own spec, plus pure policies |
+| Monitors and the notification gate | background runs reporting to a pure gate policy fed by feedback (rule 7) |
+| Summarizing old context | a model-call effect from the compaction rule (rule 10) |
+| Subagents, research | child runs (rule 1) |
+| Clarifying questions, citations | one more model call; a pure function over reply and passages |
+| LoRA adapters | an adapter in the agent spec (rule 4), `load_adapter` effect |
+| A learning loop | pure decisions on what to learn, when, and whether the result is better; training is a long-running effect; switching to a new adapter waits for the user's approval |
+| Vision, files, images in results | content parts (rule 2) |
+
+## 9. Checks (CI on every push: macOS, Linux, Windows)
+
+- **No side effects, by symbol.** The core builds as its own library, and CI lists the symbols it links against. Any
+  reference to I/O, time, threads, randomness or `malloc` fails the build.
+- Tests drive the interface with a scripted fake model: Stop at every stage, late results, broken model output, a
+  restart replayed from the log.
+- Sanitizers on every test run; a short fuzz run of the codec and parsers.
+- Warnings as errors; clang-tidy.
+
+## 10. The model plan
+
+Ported from the lab's `localai/models/fit.py`: weights plus context memory (from the model's attention layout)
+plus buffers, against GPU memory and RAM, with the lab's reserves and its handling of MoE and hybrid models. Not
+ported: reading GGUF headers (ggml's `gguf` reader does it) and hardware detection by running commands (the shell
+uses ggml's device API). Layer placement is left to llama.cpp's fitting where the shell can reach it. Constants
+change for unified memory and iOS's per-app limit.
+
+## 11. The Python lab as a shell
+
+The desktop lab (the Python app) can use this core instead of deciding for itself: it loads the library through
+`ctypes`, sends messages and performs the effects with the code it already has (`llama-server`, its tools, its
+store, its page). The lab's decisions move into the core one at a time, each move deleting the Python that decided
+it, each checked by replaying recorded sessions through both. The lab keeps Python for what is still an experiment;
+a feature moves into the core once it is proven.
+
+## 12. The terminal shell comes first
+
+Everything is built and tested from the terminal before any graphical shell exists. A feature counts as done when
+it works in the terminal; the iOS shell then only maps effects to iOS's APIs and adds the screen. The terminal shell
+(`shell/cli.c`) is also the reference shell: the one the others are compared against.
+
+It has three modes:
+
+- **`chat`**: talk to a real model through llama.cpp. Commands: `/stop`, `/feedback <signal>`, `/state` (print the
+  core's state), `/log` (print the message log), `/tools`, `/model`.
+- **`drive`**: read messages as JSON lines from a file or stdin and print each effect as a JSON line. This tests the
+  core with no model at all, and it is how the tests and the fuzzer drive it. A scripted fake model (replies, tool
+  calls, broken output, errors) exercises every path, Stop at every stage included.
+- **`replay`**: run a saved log through the core and print the effects, to check a change against recorded
+  sessions (section 11) or debug a bad one.
+
+**It builds on an Intel Mac with no Xcode:** the core and the terminal shell need only clang and make, which the
+command-line tools include. llama.cpp's build needs CMake (Homebrew). Inference there is CPU-only, so a model of
+about 1B parameters is slow but real, which is enough to check the loop end to end. CI builds and tests the same on
+macOS, Linux and Windows.
+
+## 13. Open questions
+
+- Whether llama.cpp's memory fitting is reachable from the library or only from its helper code.
+- Whether loading larger models on an 8 GB iPad needs Apple's increased-memory-limit entitlement, and whether a free
+  Apple ID can use it.
+- How iOS builds are installed: SideStore with a free Apple ID, or TestFlight with a paid account.
