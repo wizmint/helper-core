@@ -1,0 +1,29 @@
+# A model that will not load is skipped for the next best; when none is left, the core says so.
+< {"v":1,"kind":"start","now":1000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"start","now":1000}}
+> {"v":1,"kind":"probe_hardware","id":1}
+# The inventory comes before the hardware this time; the order does not matter.
+< {"v":1,"kind":"inventory","re":1,"now":1001,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728}]}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"inventory","re":1,"now":1001,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728}]}}
+< {"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1002}}
+> {"v":1,"kind":"load_model","id":2,"model":{"name":"medium-4b","path":"models/medium-4b.gguf","context":8192,"slots":1}}
+> {"v":1,"kind":"show","event":"loading","model":"medium-4b"}
+# A late answer to an effect that is not pending (re 1 again, 7 never existed) changes nothing.
+< {"v":1,"kind":"hardware_detected","re":1,"ram":1,"now":1003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"hardware_detected","re":1,"ram":1,"now":1003}}
+< {"v":1,"kind":"model_loaded","re":7,"now":1004}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_loaded","re":7,"now":1004}}
+< {"v":1,"kind":"model_failed","re":2,"reason":"out of memory","now":1005}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_failed","re":2,"reason":"out of memory","now":1005}}
+> {"v":1,"kind":"show","event":"error","reason":"could not load medium-4b: out of memory"}
+> {"v":1,"kind":"load_model","id":3,"model":{"name":"small-1b","path":"models/small-1b.gguf","context":8192,"slots":1}}
+> {"v":1,"kind":"show","event":"loading","model":"small-1b"}
+< {"v":1,"kind":"model_failed","re":3,"reason":"the file is damaged","now":1006}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_failed","re":3,"reason":"the file is damaged","now":1006}}
+> {"v":1,"kind":"show","event":"error","reason":"could not load small-1b: the file is damaged"}
+> {"v":1,"kind":"show","event":"error","reason":"no installed model can be loaded on this device"}
+# Nothing is loaded, so a user message gets an error.
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"hello"}],"now":1007}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"hello"}],"now":1007}}
+> {"v":1,"kind":"show","run":"r1","event":"error","reason":"no model is loaded yet"}

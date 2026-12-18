@@ -1,0 +1,18 @@
+# Startup on an 8 GB device with three models installed. The core asks for the hardware and the inventory, then
+# loads the largest model that fits: the 14B one does not, the 4B one does at the full 8192 context.
+< {"v":1,"kind":"start","now":1000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"start","now":1000}}
+> {"v":1,"kind":"probe_hardware","id":1}
+< {"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}}
+< {"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}}
+> {"v":1,"kind":"load_model","id":2,"model":{"name":"medium-4b","path":"models/medium-4b.gguf","context":8192,"slots":1}}
+> {"v":1,"kind":"show","event":"loading","model":"medium-4b"}
+< {"v":1,"kind":"model_loaded","re":2,"now":1003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_loaded","re":2,"now":1003}}
+> {"v":1,"kind":"show","event":"ready","model":"medium-4b"}
+# Starting twice is refused.
+< {"v":1,"kind":"start","now":1004}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"start","now":1004}}
+> {"v":1,"kind":"show","event":"error","reason":"already started"}

@@ -1,0 +1,9 @@
+# One turn with no tools: the user speaks, the core asks the model, the model answers.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1003}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Hello there"}],"tokens":4,"now":2000}
+{"v":1,"kind":"model_replied","run":"r1","re":3,"model":"medium-4b","parts":[{"type":"reasoning","text":"A greeting."},{"type":"text","text":"Hi! How can I help?"}],"tokens":12,"now":2001}
+# The next turn sends the whole history, with the model that wrote each reply.
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Nothing, thanks"}],"now":2002}

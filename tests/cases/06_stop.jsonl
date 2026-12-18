@@ -1,0 +1,16 @@
+# Stop while waiting for the model, then while tools run. Late results are ignored, and the history stays whole.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1003}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Write a long story"}],"now":2000}
+{"v":1,"kind":"stop","run":"r1","now":2001}
+{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Once upon a time"}],"now":2002}
+# Stopping an idle run does nothing.
+{"v":1,"kind":"stop","run":"r1","now":2003}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"What is 2+2 and the time?"}],"now":2004}
+{"v":1,"kind":"model_replied","run":"r1","re":4,"tool_calls":[{"id":"a","name":"calculator","args":{"expression":"2+2"}},{"id":"b","name":"clock","args":{}}],"now":2005}
+{"v":1,"kind":"tool_finished","run":"r1","re":5,"parts":[{"type":"text","text":"4"}],"now":2006}
+{"v":1,"kind":"stop","run":"r1","now":2007}
+{"v":1,"kind":"tool_finished","run":"r1","re":6,"parts":[{"type":"text","text":"21:40"}],"now":2008}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Never mind"}],"now":2009}

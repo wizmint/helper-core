@@ -1,0 +1,561 @@
+/* The helper loop (DESIGN.md section 7). Every decision the core makes is in this file and plan.c. */
+#include "update.h"
+
+#include "plan.h"
+
+typedef struct {
+    core_state *s;
+    core_memory mem;
+    effects *fx;
+    bool failed;      /* out of memory, or more effects than fit: the step is thrown away */
+    effect sink;      /* where an effect goes when there is no room, so callers need no checks */
+    turn sink_turn;
+} step;
+
+/* ---- small helpers ---- */
+
+static effect *emit(step *st, effect_kind kind, str run)
+{
+    effect *e = &st->sink;
+    if (st->fx->n < CORE_MAX_EFFECTS)
+        e = &st->fx->at[st->fx->n++];
+    else
+        st->failed = true;
+    *e = (effect){ .kind = kind, .run = run, .ok = true };
+    return e;
+}
+
+static void show(step *st, str run, show_event event, str text)
+{
+    effect *e = emit(st, EFFECT_SHOW, run);
+    e->event = event;
+    e->text = text;
+}
+
+static uint64_t new_id(step *st)
+{
+    return ++st->s->next_id;
+}
+
+static void *keep_alloc(step *st, size_t count, size_t size)
+{
+    if (count != 0 && size > SIZE_MAX / count) {
+        st->failed = true;
+        return NULL;
+    }
+    void *p = arena_alloc(st->mem.keep, count * size);
+    if (p == NULL)
+        st->failed = true;
+    return p;
+}
+
+static str keep(step *st, str s)
+{
+    str c = arena_copy(st->mem.keep, s);
+    if (c.p == NULL) {
+        st->failed = true;
+        return (str){ "", 0 };
+    }
+    return c;
+}
+
+static str concat(step *st, str a, str b)
+{
+    if (a.n > SIZE_MAX - b.n) {
+        st->failed = true;
+        return (str){ "", 0 };
+    }
+    char *p = keep_alloc(st, 1, a.n + b.n);
+    if (p == NULL)
+        return (str){ "", 0 };
+    if (a.n)
+        memcpy(p, a.p, a.n);
+    if (b.n)
+        memcpy(p + a.n, b.p, b.n);
+    return (str){ p, a.n + b.n };
+}
+
+static str numbered(step *st, str prefix, uint64_t value)
+{
+    char digits[20];
+    size_t n = 0;
+    do {
+        digits[n++] = (char)('0' + value % 10);
+        value /= 10;
+    } while (value != 0);
+    char reversed[20];
+    for (size_t i = 0; i < n; i++)
+        reversed[i] = digits[n - 1 - i];
+    return concat(st, prefix, (str){ reversed, n });
+}
+
+static parts one_text(step *st, str text)
+{
+    part *at = keep_alloc(st, 1, sizeof *at);
+    if (at == NULL)
+        return (parts){ NULL, 0 };
+    *at = (part){ PART_TEXT, text };
+    return (parts){ at, 1 };
+}
+
+static parts keep_parts(step *st, parts p)
+{
+    if (p.n == 0)
+        return (parts){ NULL, 0 };
+    part *at = keep_alloc(st, p.n, sizeof *at);
+    if (at == NULL)
+        return (parts){ NULL, 0 };
+    for (size_t i = 0; i < p.n; i++)
+        at[i] = (part){ p.at[i].kind, keep(st, p.at[i].text) };
+    return (parts){ at, p.n };
+}
+
+/* Calls the model sent without an id get one, so every tool result can name the call it answers. */
+static tool_calls keep_calls(step *st, tool_calls c)
+{
+    if (c.n == 0)
+        return (tool_calls){ NULL, 0 };
+    tool_call *at = keep_alloc(st, c.n, sizeof *at);
+    if (at == NULL)
+        return (tool_calls){ NULL, 0 };
+    for (size_t i = 0; i < c.n; i++) {
+        at[i] = (tool_call){
+            .id = c.at[i].id.n ? keep(st, c.at[i].id) : numbered(st, STR("call_"), new_id(st)),
+            .name = keep(st, c.at[i].name),
+            .args = keep(st, c.at[i].args),
+            .args_ok = c.at[i].args_ok,
+        };
+    }
+    return (tool_calls){ at, c.n };
+}
+
+static turn *add_turn(step *st, run *r, turn_kind kind)
+{
+    turn *t = keep_alloc(st, 1, sizeof *t);
+    if (t == NULL)
+        t = &st->sink_turn;
+    *t = (turn){ .prev = r->last, .kind = kind, .tokens = -1 };
+    r->last = t;
+    if (r->first == NULL)
+        r->first = t;
+    return t;
+}
+
+static run *find_run(core_state *s, str id)
+{
+    for (size_t i = 0; i < s->nruns; i++)
+        if (str_eq(s->runs[i].id, id))
+            return &s->runs[i];
+    return NULL;
+}
+
+static bool tool_known(const run *r, str name)
+{
+    for (size_t i = 0; i < r->ntools; i++)
+        if (str_eq(r->tools[i].name, name))
+            return true;
+    return false;
+}
+
+/* ---- context (rules 5 and 10) ---- */
+
+/* Until the shell has counted a turn, it is budgeted at four bytes a token, and an image or file at 512 tokens. */
+static long estimate(parts p)
+{
+    size_t bytes = 0;
+    for (size_t i = 0; i < p.n; i++)
+        bytes += (p.at[i].kind == PART_TEXT || p.at[i].kind == PART_REASONING) ? p.at[i].text.n : 2048;
+    return (long)(bytes / 4) + 1;
+}
+
+static long turn_tokens(const turn *t)
+{
+    if (t->tokens >= 0)
+        return t->tokens;
+    long n = estimate(t->content);
+    for (size_t i = 0; i < t->calls.n; i++)
+        n += (long)((t->calls.at[i].name.n + t->calls.at[i].args.n) / 4) + 1;
+    return n;
+}
+
+static long tools_tokens(const run *r)
+{
+    size_t bytes = 0;
+    for (size_t i = 0; i < r->ntools; i++)
+        bytes += r->tools[i].name.n + r->tools[i].description.n + r->tools[i].schema.n;
+    return (long)(bytes / 4);
+}
+
+/* When the turns no longer fit, the oldest go in one large step, down to half the room, and the cut lands on the
+ * start of a user turn so no tool result loses its call. The system prompt and the tools are never touched, so the
+ * start of the context stays the same for the model's cache. The newest user turn always stays. */
+static void fit_context(step *st, run *r)
+{
+    const profile *p = &st->s->profile;
+    long budget = st->s->plan.context - p->max_reply_tokens - (long)(p->system.n / 4) - tools_tokens(r);
+    size_t n = 0;
+    for (const turn *t = r->last; t != NULL; t = t->prev) {
+        n++;
+        if (t == r->first)
+            break;
+    }
+    if (n == 0)
+        return;
+    const turn **list = arena_alloc(st->mem.scratch, n * sizeof *list);
+    if (list == NULL) {
+        st->failed = true;
+        return;
+    }
+    long total = 0;
+    size_t i = n;
+    for (const turn *t = r->last; i > 0; t = t->prev) {
+        list[--i] = t;
+        total += turn_tokens(t);
+    }
+    if (total <= budget)
+        return;
+    size_t cut = 0;
+    while (cut < n && total > budget / 2)
+        total -= turn_tokens(list[cut++]);
+    while (cut < n && list[cut]->kind != TURN_USER)
+        cut++;
+    if (cut == n) {
+        cut = n - 1;
+        while (cut > 0 && list[cut]->kind != TURN_USER)
+            cut--;
+    }
+    r->first = list[cut];
+}
+
+/* ---- the turn ---- */
+
+static void call_model(step *st, run *r)
+{
+    const profile *p = &st->s->profile;
+    fit_context(st, r);
+    r->rounds++;
+    r->model_effect = new_id(st);
+    r->phase = RUN_WAITING_MODEL;
+    effect *e = emit(st, EFFECT_CALL_MODEL, r->id);
+    e->id = r->model_effect;
+    e->first = r->first;
+    e->last = r->last;
+    e->system = p->system;
+    e->tools = r->tools;
+    e->ntools = r->ntools;
+    e->role = p->role;
+    e->adapter = p->adapter;
+    e->max_tokens = p->max_reply_tokens;
+    e->slot = 0;
+}
+
+static void end_turn(step *st, run *r, str error)
+{
+    r->phase = RUN_IDLE;
+    r->model_effect = 0;
+    r->ncalls = 0;
+    if (error.n)
+        show(st, r->id, SHOW_ERROR, error);
+    show(st, r->id, SHOW_DONE, (str){ NULL, 0 });
+}
+
+/* Every call in an assistant turn gets a result, even one never run, so the history stays whole for the model. */
+static void answer_all(step *st, run *r, tool_calls calls, str why)
+{
+    for (size_t i = 0; i < calls.n; i++) {
+        turn *t = add_turn(st, r, TURN_TOOL);
+        t->call_id = calls.at[i].id;
+        t->content = one_text(st, why);
+    }
+}
+
+/* The results go into the history in the order of the calls, however they finished. */
+static void finish_tools(step *st, run *r)
+{
+    for (size_t i = 0; i < r->ncalls; i++) {
+        turn *t = add_turn(st, r, TURN_TOOL);
+        t->call_id = r->calls[i].call_id;
+        t->content = r->calls[i].result;
+    }
+    r->ncalls = 0;
+    call_model(st, r);
+}
+
+static str calls_signature(step *st, tool_calls calls)
+{
+    str sig = { "", 0 };
+    for (size_t i = 0; i < calls.n; i++) {
+        sig = concat(st, sig, calls.at[i].name);
+        sig = concat(st, sig, STR("\x1f"));
+        sig = concat(st, sig, calls.at[i].args);
+        sig = concat(st, sig, STR("\x1e"));
+    }
+    return sig;
+}
+
+static void start_tools(step *st, run *r, tool_calls calls)
+{
+    bool running = false;
+    r->ncalls = 0;
+    for (size_t i = 0; i < calls.n; i++) {
+        const tool_call *c = &calls.at[i];
+        pending_call *pc = &r->calls[r->ncalls++];
+        *pc = (pending_call){ .call_id = c->id, .name = c->name, .stage = CALL_PROPOSED };
+        if (!tool_known(r, c->name)) {
+            pc->stage = CALL_FAILED;
+            pc->result = one_text(st, concat(st, STR("error: there is no tool named "), c->name));
+        } else if (!c->args_ok) {
+            pc->stage = CALL_FAILED;
+            pc->result = one_text(st, STR("error: the arguments were not a JSON object"));
+        } else {
+            pc->stage = CALL_RUNNING;
+            pc->effect = new_id(st);
+            effect *e = emit(st, EFFECT_RUN_TOOL, r->id);
+            e->id = pc->effect;
+            e->call = *c;
+            show(st, r->id, SHOW_TOOL_STARTED, c->name);
+            running = true;
+        }
+    }
+    if (running)
+        r->phase = RUN_WAITING_TOOLS;
+    else
+        finish_tools(st, r);
+}
+
+static void on_user_said(step *st, const message *m)
+{
+    core_state *s = st->s;
+    if (s->model != MODEL_READY) {
+        show(st, m->run, SHOW_ERROR, STR("no model is loaded yet"));
+        return;
+    }
+    run *r = find_run(s, m->run);
+    if (r == NULL) {
+        if (s->nruns == CORE_MAX_RUNS) {
+            show(st, m->run, SHOW_ERROR, STR("too many runs"));
+            return;
+        }
+        r = &s->runs[s->nruns++];
+        *r = (run){ .id = keep(st, m->run), .parent = keep(st, m->parent), .tools = s->profile.tools,
+                    .ntools = s->profile.ntools };
+    }
+    if (r->phase != RUN_IDLE) {
+        show(st, r->id, SHOW_ERROR, STR("a turn is already running"));
+        return;
+    }
+    turn *t = add_turn(st, r, TURN_USER);
+    t->content = keep_parts(st, m->content);
+    t->tokens = m->tokens;
+    r->rounds = 0;
+    r->repeats = 0;
+    r->last_calls = (str){ "", 0 };
+    call_model(st, r);
+}
+
+static void on_model_replied(step *st, const message *m)
+{
+    const profile *p = &st->s->profile;
+    run *r = find_run(st->s, m->run);
+    if (r == NULL || r->phase != RUN_WAITING_MODEL || m->re != r->model_effect)
+        return;   /* a reply nobody is waiting for any more */
+    turn *t = add_turn(st, r, TURN_ASSISTANT);
+    t->content = keep_parts(st, m->content);
+    t->calls = keep_calls(st, m->calls);
+    t->model = keep(st, m->model);
+    t->adapter = keep(st, m->adapter);
+    t->tokens = m->tokens;
+    r->model_effect = 0;
+    if (t->content.n > 0) {
+        effect *e = emit(st, EFFECT_SHOW, r->id);
+        e->event = SHOW_TEXT;
+        e->content = t->content;
+    }
+    if (t->calls.n == 0) {
+        end_turn(st, r, (str){ NULL, 0 });
+        return;
+    }
+    str sig = calls_signature(st, t->calls);
+    r->repeats = str_eq(sig, r->last_calls) ? r->repeats + 1 : 0;
+    r->last_calls = sig;
+    if (r->repeats >= p->max_repeats) {
+        answer_all(st, r, t->calls, STR("not run: the same tool calls were made again"));
+        end_turn(st, r, STR("the model kept repeating the same tool calls"));
+        return;
+    }
+    if (r->rounds >= p->max_rounds) {
+        answer_all(st, r, t->calls, STR("not run: the turn reached its limit of model calls"));
+        end_turn(st, r, STR("the turn reached its limit of model calls"));
+        return;
+    }
+    if (t->calls.n > CORE_MAX_CALLS) {
+        answer_all(st, r, t->calls, STR("not run: too many tool calls at once"));
+        call_model(st, r);
+        return;
+    }
+    start_tools(st, r, t->calls);
+}
+
+static void on_tool_finished(step *st, const message *m)
+{
+    run *r = find_run(st->s, m->run);
+    if (r == NULL || r->phase != RUN_WAITING_TOOLS)
+        return;
+    pending_call *pc = NULL;
+    for (size_t i = 0; i < r->ncalls; i++)
+        if (r->calls[i].stage == CALL_RUNNING && r->calls[i].effect == m->re)
+            pc = &r->calls[i];
+    if (pc == NULL)
+        return;   /* a result nobody is waiting for any more */
+    pc->stage = m->ok ? CALL_DONE : CALL_FAILED;
+    pc->result = m->content.n ? keep_parts(st, m->content) : one_text(st, STR("(no output)"));
+    effect *e = emit(st, EFFECT_SHOW, r->id);
+    e->event = SHOW_TOOL_DONE;
+    e->text = pc->name;
+    e->ok = m->ok;
+    for (size_t i = 0; i < r->ncalls; i++)
+        if (r->calls[i].stage == CALL_RUNNING)
+            return;
+    finish_tools(st, r);
+}
+
+/* Stop cancels whatever the run is waiting for. Calls that were running get a result saying so; calls that had
+ * finished keep theirs. */
+static void on_stop(step *st, const message *m)
+{
+    run *r = find_run(st->s, m->run);
+    if (r == NULL || r->phase == RUN_IDLE)
+        return;
+    effect *e = emit(st, EFFECT_CANCEL, r->id);
+    if (r->phase == RUN_WAITING_MODEL) {
+        e->cancel[e->ncancel++] = r->model_effect;
+    } else {
+        for (size_t i = 0; i < r->ncalls; i++) {
+            pending_call *pc = &r->calls[i];
+            if (pc->stage != CALL_RUNNING)
+                continue;
+            e->cancel[e->ncancel++] = pc->effect;
+            pc->stage = CALL_CANCELLED;
+            pc->result = one_text(st, STR("cancelled: the user stopped the turn"));
+        }
+        for (size_t i = 0; i < r->ncalls; i++) {
+            turn *t = add_turn(st, r, TURN_TOOL);
+            t->call_id = r->calls[i].call_id;
+            t->content = r->calls[i].result;
+        }
+    }
+    r->phase = RUN_IDLE;
+    r->model_effect = 0;
+    r->ncalls = 0;
+    show(st, r->id, SHOW_STOPPED, (str){ NULL, 0 });
+}
+
+/* ---- the model (rule 12, section 10) ---- */
+
+static void plan_and_load(step *st)
+{
+    core_state *s = st->s;
+    if (!s->have_hardware || !s->have_inventory)
+        return;
+    if (!plan_model(&s->hw, s->models, s->nmodels, s->failed, s->profile.context, &s->plan)) {
+        s->model = MODEL_FAILED;
+        show(st, (str){ NULL, 0 }, SHOW_ERROR, STR("no installed model can be loaded on this device"));
+        return;
+    }
+    s->model = MODEL_LOADING;
+    s->load_effect = new_id(st);
+    effect *e = emit(st, EFFECT_LOAD_MODEL, (str){ NULL, 0 });
+    e->id = s->load_effect;
+    e->plan = s->plan;
+    show(st, (str){ NULL, 0 }, SHOW_LOADING, s->plan.name);
+}
+
+static void on_start(step *st)
+{
+    core_state *s = st->s;
+    if (s->model != MODEL_NONE) {
+        show(st, (str){ NULL, 0 }, SHOW_ERROR, STR("already started"));
+        return;
+    }
+    s->model = MODEL_PROBING;
+    s->probe_effect = new_id(st);
+    effect *e = emit(st, EFFECT_PROBE_HARDWARE, (str){ NULL, 0 });
+    e->id = s->probe_effect;
+}
+
+static void on_hardware(step *st, const message *m)
+{
+    core_state *s = st->s;
+    if (s->model != MODEL_PROBING || m->re != s->probe_effect)
+        return;
+    s->hw = m->hw;
+    s->have_hardware = true;
+    plan_and_load(st);
+}
+
+static void on_inventory(step *st, const message *m)
+{
+    core_state *s = st->s;
+    if (s->model != MODEL_PROBING || m->re != s->probe_effect)
+        return;
+    s->nmodels = m->nmodels < CORE_MAX_MODELS ? m->nmodels : CORE_MAX_MODELS;
+    for (size_t i = 0; i < s->nmodels; i++) {
+        s->models[i] = m->models[i];
+        s->models[i].name = keep(st, m->models[i].name);
+        s->models[i].path = keep(st, m->models[i].path);
+        s->failed[i] = false;
+    }
+    s->have_inventory = true;
+    plan_and_load(st);
+}
+
+static void on_model_loaded(step *st, const message *m)
+{
+    core_state *s = st->s;
+    if (s->model != MODEL_LOADING || m->re != s->load_effect)
+        return;
+    s->model = MODEL_READY;
+    show(st, (str){ NULL, 0 }, SHOW_READY, s->plan.name);
+}
+
+/* A model that will not load is skipped, and the plan tries the next best one. */
+static void on_model_failed(step *st, const message *m)
+{
+    core_state *s = st->s;
+    if (s->model != MODEL_LOADING || m->re != s->load_effect)
+        return;
+    s->failed[s->plan.index] = true;
+    str why = concat(st, concat(st, STR("could not load "), s->plan.name), STR(": "));
+    show(st, (str){ NULL, 0 }, SHOW_ERROR, concat(st, why, keep(st, m->reason)));
+    plan_and_load(st);
+}
+
+/* ---- the core ---- */
+
+void core_init(core_state *state, const profile *p)
+{
+    *state = (core_state){ .profile = *p };
+}
+
+bool core_update(const core_state *state, const message *m, core_memory mem, core_state *out, effects *fx)
+{
+    *out = *state;
+    fx->n = 0;
+    step st = { .s = out, .mem = mem, .fx = fx };
+    if (m->now > out->now)
+        out->now = m->now;
+    emit(&st, EFFECT_APPEND_LOG, (str){ NULL, 0 })->logged = m->logged;
+    switch (m->kind) {
+    case MSG_START:         on_start(&st); break;
+    case MSG_HARDWARE:      on_hardware(&st, m); break;
+    case MSG_INVENTORY:     on_inventory(&st, m); break;
+    case MSG_MODEL_LOADED:  on_model_loaded(&st, m); break;
+    case MSG_MODEL_FAILED:  on_model_failed(&st, m); break;
+    case MSG_USER_SAID:     on_user_said(&st, m); break;
+    case MSG_MODEL_REPLIED: on_model_replied(&st, m); break;
+    case MSG_TOOL_FINISHED: on_tool_finished(&st, m); break;
+    case MSG_STOP:          on_stop(&st, m); break;
+    case MSG_FEEDBACK:      break;   /* kept in the log (rule 7); nothing to decide yet */
+    }
+    return !st.failed;
+}

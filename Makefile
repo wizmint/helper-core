@@ -1,0 +1,69 @@
+# helper-core. Needs a C11 compiler and make; nothing else.
+#
+#   make            the library (build/libhelpercore.a) and the terminal shell (build/helper)
+#   make test       the tests in tests/cases, through the terminal shell
+#   make check      the symbol check: the core links against nothing that reaches the outside world
+#   make sanitize   the tests again under AddressSanitizer and UndefinedBehaviorSanitizer
+#   make fuzz       the fuzzer (clang with libFuzzer, as on Linux)
+
+CC ?= cc
+BUILD ?= build
+CFLAGS ?= -O2 -g
+SAN ?=
+EXE :=
+ifeq ($(OS),Windows_NT)
+EXE := .exe
+endif
+
+YYJSON_FLAGS := -DYYJSON_DISABLE_FILE=1 -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_DISABLE_UTILS=1 \
+                -DYYJSON_DISABLE_NON_STANDARD=1
+CPPFLAGS += -Iinclude -Isrc -Ivendor/yyjson $(YYJSON_FLAGS)
+WARN := -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Werror
+
+PURE := arena plan update
+BOUNDARY := codec abi
+CORE_OBJS := $(addprefix $(BUILD)/,$(addsuffix .o,$(PURE) $(BOUNDARY))) $(BUILD)/yyjson.o
+LIB := $(BUILD)/libhelpercore.a
+BIN := $(BUILD)/helper$(EXE)
+
+all: $(LIB) $(BIN)
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+$(BUILD)/%.o: src/%.c src/*.h include/helper_core.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(SAN) -c $< -o $@
+
+# Vendored as released: built without this project's warning rules.
+$(BUILD)/yyjson.o: vendor/yyjson/yyjson.c vendor/yyjson/yyjson.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 $(SAN) -c $< -o $@
+
+$(BUILD)/cli.o: shell/cli.c shell/default_profile.h include/helper_core.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(SAN) -c $< -o $@
+
+$(LIB): $(CORE_OBJS)
+	rm -f $@
+	ar rcs $@ $(CORE_OBJS)
+
+$(BIN): $(BUILD)/cli.o $(LIB)
+	$(CC) $(SAN) -o $@ $(BUILD)/cli.o $(LIB) -lm
+
+test: $(BIN)
+	sh tests/run.sh $(BIN)
+
+check: $(CORE_OBJS)
+	sh tools/check_symbols.sh $(BUILD)
+
+sanitize:
+	$(MAKE) BUILD=build-san SAN="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" test
+
+FUZZ_SAN := -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all
+fuzz:
+	$(MAKE) BUILD=build-fuzz SAN="-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all" $(CORE_OBJS:$(BUILD)/%=build-fuzz/%)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(FUZZ_SAN) -Ishell -o build-fuzz/fuzz_send \
+		fuzz/fuzz_send.c $(CORE_OBJS:$(BUILD)/%=build-fuzz/%) -lm
+
+clean:
+	rm -rf build build-san build-fuzz
+
+.PHONY: all test check sanitize fuzz clean

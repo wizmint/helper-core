@@ -1,0 +1,202 @@
+/* The terminal shell (DESIGN.md section 12). Version 0 has the modes that need no model:
+ *
+ *   helper drive [--config FILE] [--log FILE]
+ *       Reads messages from standard input, one JSON object per line, gives each to the core and prints what came
+ *       in ("<") and every effect that came out (">"). Blank lines are skipped; lines starting with # are printed as
+ *       they are. With --log, every append_log effect is written to FILE: that file is the session's record.
+ *
+ *   helper replay [--config FILE] LOG
+ *       Runs a saved log through a new core and prints the effects, as drive does, leaving out append_log.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
+#include "default_profile.h"
+#include "helper_core.h"
+#include "yyjson.h"
+
+static int usage(void)
+{
+    fputs("usage: helper drive [--config FILE] [--log FILE]\n"
+          "       helper replay [--config FILE] LOG\n",
+          stderr);
+    return 2;
+}
+
+static char *read_file(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (f == NULL)
+        return NULL;
+    size_t cap = 4096, n = 0;
+    char *buf = malloc(cap);
+    while (buf != NULL) {
+        n += fread(buf + n, 1, cap - n - 1, f);
+        if (n < cap - 1)
+            break;
+        char *bigger = realloc(buf, cap * 2);
+        if (bigger == NULL) {
+            free(buf);
+            buf = NULL;
+            break;
+        }
+        buf = bigger;
+        cap *= 2;
+    }
+    if (buf != NULL)
+        buf[n] = '\0';
+    fclose(f);
+    return buf;
+}
+
+/* One line without its ending, in *buf; false at the end of the input. */
+static int read_line(FILE *f, char **buf, size_t *cap)
+{
+    size_t n = 0;
+    for (;;) {
+        if (*cap - n < 2) {
+            size_t bigger = *cap ? *cap * 2 : 4096;
+            char *p = realloc(*buf, bigger);
+            if (p == NULL)
+                return 0;
+            *buf = p;
+            *cap = bigger;
+        }
+        if (fgets(*buf + n, (int)(*cap - n), f) == NULL) {
+            if (n == 0)
+                return 0;
+            break;
+        }
+        n += strlen(*buf + n);
+        if (n > 0 && (*buf)[n - 1] == '\n')
+            break;
+    }
+    while (n > 0 && ((*buf)[n - 1] == '\n' || (*buf)[n - 1] == '\r' || (*buf)[n - 1] == ' '))
+        n--;
+    (*buf)[n] = '\0';
+    return 1;
+}
+
+static int is_kind(yyjson_val *effect, const char *kind)
+{
+    yyjson_val *k = yyjson_obj_get(effect, "kind");
+    return k != NULL && yyjson_is_str(k) && strcmp(yyjson_get_str(k), kind) == 0;
+}
+
+/* Prints each effect on its own line; writes append_log messages to `log` when there is one. */
+static int show_effects(const char *result, int replaying, FILE *log)
+{
+    yyjson_doc *doc = yyjson_read(result, strlen(result), 0);
+    yyjson_val *arr = doc != NULL ? yyjson_obj_get(yyjson_doc_get_root(doc), "effects") : NULL;
+    if (arr == NULL || !yyjson_is_arr(arr)) {
+        fprintf(stderr, "helper: the core returned something unreadable: %s\n", result);
+        yyjson_doc_free(doc);
+        return 0;
+    }
+    size_t i, max;
+    yyjson_val *effect;
+    yyjson_arr_foreach(arr, i, max, effect) {
+        int logging = is_kind(effect, "append_log");
+        if (logging && log != NULL) {
+            char *message = yyjson_val_write(yyjson_obj_get(effect, "message"), 0, NULL);
+            if (message != NULL) {
+                fprintf(log, "%s\n", message);
+                fflush(log);
+                free(message);
+            }
+        }
+        if (logging && replaying)
+            continue;
+        char *text = yyjson_val_write(effect, 0, NULL);
+        if (text != NULL) {
+            printf("> %s\n", text);
+            free(text);
+        }
+    }
+    yyjson_doc_free(doc);
+    return 1;
+}
+
+int main(int argc, char **argv)
+{
+#ifdef _WIN32
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
+    if (argc < 2)
+        return usage();
+    int replaying = strcmp(argv[1], "replay") == 0;
+    if (!replaying && strcmp(argv[1], "drive") != 0)
+        return usage();
+    const char *config_path = NULL, *log_path = NULL, *replay_path = NULL;
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--config") == 0 && i + 1 < argc)
+            config_path = argv[++i];
+        else if (!replaying && strcmp(argv[i], "--log") == 0 && i + 1 < argc)
+            log_path = argv[++i];
+        else if (replaying && replay_path == NULL && argv[i][0] != '-')
+            replay_path = argv[i];
+        else
+            return usage();
+    }
+    if (replaying && replay_path == NULL)
+        return usage();
+
+    char *config = NULL;
+    if (config_path != NULL && (config = read_file(config_path)) == NULL) {
+        fprintf(stderr, "helper: cannot read %s\n", config_path);
+        return 1;
+    }
+    const char *why = NULL;
+    helper_core *core = helper_core_new(config != NULL ? config : DEFAULT_CONFIG, &why);
+    free(config);
+    if (core == NULL) {
+        fprintf(stderr, "helper: the configuration was refused: %s\n", why);
+        return 1;
+    }
+    FILE *in = stdin, *log = NULL;
+    if (replaying && (in = fopen(replay_path, "rb")) == NULL) {
+        fprintf(stderr, "helper: cannot read %s\n", replay_path);
+        helper_core_free(core);
+        return 1;
+    }
+    if (log_path != NULL && (log = fopen(log_path, "ab")) == NULL) {
+        fprintf(stderr, "helper: cannot write %s\n", log_path);
+        helper_core_free(core);
+        return 1;
+    }
+
+    int ok = 1;
+    char *line = NULL;
+    size_t cap = 0;
+    while (ok && read_line(in, &line, &cap)) {
+        if (line[0] == '\0')
+            continue;
+        if (line[0] == '#') {
+            printf("%s\n", line);
+            continue;
+        }
+        printf("< %s\n", line);
+        char *result = helper_core_send(core, line);
+        if (result == NULL) {
+            fputs("helper: out of memory\n", stderr);
+            ok = 0;
+            break;
+        }
+        ok = show_effects(result, replaying, log);
+        helper_core_free_str(result);
+        fflush(stdout);
+    }
+    free(line);
+    if (log != NULL)
+        fclose(log);
+    if (in != stdin)
+        fclose(in);
+    helper_core_free(core);
+    return ok ? 0 : 1;
+}

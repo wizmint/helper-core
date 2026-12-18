@@ -1,0 +1,36 @@
+# A model that keeps making the same call: the third identical request is not run, and the turn ends.
+< {"v":1,"kind":"start","now":1000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"start","now":1000}}
+> {"v":1,"kind":"probe_hardware","id":1}
+< {"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}}
+< {"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}}
+> {"v":1,"kind":"load_model","id":2,"model":{"name":"medium-4b","path":"models/medium-4b.gguf","context":8192,"slots":1}}
+> {"v":1,"kind":"show","event":"loading","model":"medium-4b"}
+< {"v":1,"kind":"model_loaded","re":2,"now":1003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_loaded","re":2,"now":1003}}
+> {"v":1,"kind":"show","event":"ready","model":"medium-4b"}
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Time?"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Time?"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":3,"run":"r1","role":"main","slot":0,"max_tokens":1024,"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Time?"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":3,"tool_calls":[{"id":"1","name":"clock","args":{}}],"now":2001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":3,"tool_calls":[{"id":"1","name":"clock","args":{}}],"now":2001}}
+> {"v":1,"kind":"run_tool","id":4,"run":"r1","call":{"id":"1","name":"clock","args":{}}}
+> {"v":1,"kind":"show","run":"r1","event":"tool_started","tool":"clock"}
+< {"v":1,"kind":"tool_finished","run":"r1","re":4,"parts":[{"type":"text","text":"21:40"}],"now":2002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"tool_finished","run":"r1","re":4,"parts":[{"type":"text","text":"21:40"}],"now":2002}}
+> {"v":1,"kind":"show","run":"r1","event":"tool_done","tool":"clock","ok":true}
+> {"v":1,"kind":"call_model","id":5,"run":"r1","role":"main","slot":0,"max_tokens":1024,"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Time?"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"1","name":"clock","args":{}}]},{"role":"tool","call":"1","parts":[{"type":"text","text":"21:40"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":5,"tool_calls":[{"id":"2","name":"clock","args":{}}],"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":5,"tool_calls":[{"id":"2","name":"clock","args":{}}],"now":2003}}
+> {"v":1,"kind":"run_tool","id":6,"run":"r1","call":{"id":"2","name":"clock","args":{}}}
+> {"v":1,"kind":"show","run":"r1","event":"tool_started","tool":"clock"}
+< {"v":1,"kind":"tool_finished","run":"r1","re":6,"parts":[{"type":"text","text":"21:40"}],"now":2004}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"tool_finished","run":"r1","re":6,"parts":[{"type":"text","text":"21:40"}],"now":2004}}
+> {"v":1,"kind":"show","run":"r1","event":"tool_done","tool":"clock","ok":true}
+> {"v":1,"kind":"call_model","id":7,"run":"r1","role":"main","slot":0,"max_tokens":1024,"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Time?"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"1","name":"clock","args":{}}]},{"role":"tool","call":"1","parts":[{"type":"text","text":"21:40"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"2","name":"clock","args":{}}]},{"role":"tool","call":"2","parts":[{"type":"text","text":"21:40"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":7,"tool_calls":[{"id":"3","name":"clock","args":{}}],"now":2005}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":7,"tool_calls":[{"id":"3","name":"clock","args":{}}],"now":2005}}
+> {"v":1,"kind":"show","run":"r1","event":"error","reason":"the model kept repeating the same tool calls"}
+> {"v":1,"kind":"show","run":"r1","event":"done"}

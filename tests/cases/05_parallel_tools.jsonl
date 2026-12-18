@@ -1,0 +1,10 @@
+# Two tool calls at once, finishing in the other order. Calls with no id get one, and the results go to the model
+# in the order of the calls. Arguments given as text holding a JSON object are accepted.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1003}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"What is 6*7, and what time is it?"}],"now":2000}
+{"v":1,"kind":"model_replied","run":"r1","re":3,"tool_calls":[{"name":"calculator","args":"{\"expression\": \"6*7\"}"},{"name":"clock"}],"now":2001}
+{"v":1,"kind":"tool_finished","run":"r1","re":7,"parts":[{"type":"text","text":"21:40"}],"now":2002}
+{"v":1,"kind":"tool_finished","run":"r1","re":6,"parts":[{"type":"text","text":"42"}],"now":2003}

@@ -1,0 +1,18 @@
+# Messages the core cannot take get an error and change nothing; mistakes by the model go back to the model.
+not json at all
+[1,2,3]
+{"v":2,"kind":"start"}
+{"v":1,"kind":"dance"}
+{"v":1,"kind":"user_said","parts":[]}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"video","text":"x"}]}
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1003}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Use a tool"}],"now":2000}
+# A second message while a turn runs is refused.
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Hurry up"}],"now":2001}
+# An unknown tool and broken arguments are answered with errors, and the model is asked again.
+{"v":1,"kind":"model_replied","run":"r1","re":3,"tool_calls":[{"id":"x","name":"teleport","args":{}},{"id":"y","name":"calculator","args":"{broken"}],"now":2002}
+{"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"Sorry, I cannot do that."}],"now":2003}
+{"v":1,"kind":"feedback","run":"r1","item":"4","signal":"dismissed","now":2004}

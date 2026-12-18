@@ -1,10 +1,10 @@
-# agent-core: design
+# helper-core: design
 
-A small, portable core for running local language models as agents. It finds out what hardware is there, decides
-which model to load and how, and runs the agent loop. It decides; it never does. Everything it wants done (load a
+A small, portable core for running local language models as helpers. It finds out what hardware is there, decides
+which model to load and how, and runs the helper loop. It decides; it never does. Everything it wants done (load a
 model, call it, run a tool, save, show something) it returns as data for the platform's shell to carry out.
 
-`agent-core` is a working name until the app has its own.
+`helper-core` is a working name until the app has its own.
 
 ## 1. Goals
 
@@ -16,12 +16,15 @@ model, call it, run a tool, save, show something) it returns as data for the pla
   cases in `update`. The interface, the existing cases, the shells and saved data never change for it (section 6).
 - **Open source under the MIT licence,** as llama.cpp is. The core and its terminal shell are public. Graphical
   front ends are separate and private.
+- **Local first.** The model runs on the device, and nothing leaves it unless the user asks. Connections to outside
+  services (MCP servers, cloud models) are optional shell plumbing that the core never needs; how far to support MCP
+  is still to be thought through (section 13).
 
 ## 2. The shape: functional core, imperative shell
 
 ```
             messages (JSON)                     effects (JSON)
-  shell  ------------------->   agent-core   ------------------->  shell
+  shell  ------------------->   helper-core   ------------------->  shell
  (does)                         (decides)                          (does)
    ^                                                                 |
    +-------- results of effects come back as new messages -----------+
@@ -43,36 +46,39 @@ update(state, message) -> (state, effects)
 
 ## 3. The C interface
 
-The whole public interface, in `include/agent_core.h`:
+The whole public interface, in `include/helper_core.h`:
 
 ```c
-typedef struct core core;
+typedef struct helper_core helper_core;
 
-core *core_new(const char *config_json);
-char *core_send(core *c, const char *message_json);   /* returns {"effects": [...]} */
-void  core_free_str(char *s);                          /* frees what core_send returned */
-void  core_free(core *c);
+helper_core *helper_core_new(const char *config_json, const char **why);
+char *helper_core_send(helper_core *core, const char *message_json);  /* returns {"effects": [...]} */
+void  helper_core_free_str(char *text);                               /* frees what helper_core_send returned */
+void  helper_core_free(helper_core *core);
 ```
 
 - Messages and effects cross the boundary as JSON. Adding a message kind, an effect kind or a field never changes
   these four functions, so it never breaks a shell or a binding.
 - Every platform can call C: Swift directly, C# through P/Invoke, Kotlin through a small JNI shim, Rust and C
   shells directly. No binding generator.
-- `core_send` is called from one thread at a time.
+- `helper_core_send` is called from one thread at a time. A message it cannot read gets an `error` effect, is not
+  logged and changes nothing.
 
 ## 4. Memory
 
 C without crashes, by rule:
 
-- **Arenas.** The core never calls `malloc`. Each step allocates from an arena; the state built by `update` lives
-  in a fresh arena and the old state's arena is dropped in one call. No piece-by-piece `free`, so no use-after-free
-  and no leaks on error paths.
+- **Arenas.** The core never calls `malloc`; whoever makes an arena says where its blocks come from. There are two:
+  the *keep* arena only grows and holds what states point at (turns, names), so an older state stays valid when a
+  newer one is made from it; the *scratch* arena lives for one message and is given back whole when it is done. No
+  piece-by-piece `free`, so no use-after-free and no leaks on error paths. Version 0 never shrinks the keep arena;
+  dropping finished runs comes with conversations (section 8).
 - **No bare C strings.** Text is a pointer and a length, bounds-checked where it is read. Model output is untrusted
   input.
-- **One owner per allocation crossing the interface:** whatever `core_send` returns, the caller frees with
-  `core_free_str`.
-- **Checked in CI:** AddressSanitizer and UndefinedBehaviorSanitizer on every test, fuzzing of the JSON codec and
-  every parser, `-Wall -Wextra -Werror`, clang-tidy (section 9).
+- **One owner per allocation crossing the interface:** whatever `helper_core_send` returns, the caller frees
+  with `helper_core_free_str`.
+- **Checked in CI:** AddressSanitizer and UndefinedBehaviorSanitizer on every test, fuzzing through the public
+  interface, warnings as errors (section 9).
 
 ## 5. What is where
 
@@ -86,7 +92,7 @@ C without crashes, by rule:
 | Policies: retries, the notification gate, memory | Tokenizing (reports counts to the core) | Per-sequence cache save and restore |
 
 **The rule about llama.cpp:** never build what it does. If it ships something in the core's layer that works
-in-process on an iPad, delete ours and use theirs. Today its agent features (`--tools`, `--agent`, MCP) live in
+in-process on an iPad, delete ours and use theirs. Today its tool features (`--tools`, `--agent`, MCP) live in
 `llama-server` and its web page, which iOS cannot host; `libllama` stays at the inference level.
 
 ## 6. The fourteen rules
@@ -97,7 +103,7 @@ These are the places where later features plug in. Version 0 builds all of them 
    names its run. Stopping a run stops its children.
 2. **Content is a list of parts:** text, image, file reference, reasoning. Never a bare string.
 3. **Time is an input.** Messages carry `now`; timers are a `set_timer` effect and a `timer_fired` message.
-4. **Agents are data:** a spec of prompt, tools, limits, budgets, model role and adapter, passed in.
+4. **Helpers are data:** a profile of prompt, tools, limits, budgets, model role and adapter, passed in.
 5. **The shell counts tokens** and reports the counts; the core budgets context with them.
 6. **Everything carries a version:** messages, effects, saved logs. The schema only grows. An unknown message gets
    an error effect, never a crash.
@@ -157,26 +163,33 @@ the terminal shell (section 12), which comes before any other shell. **It define
 | Approval before risky tools | the approval stage (rule 11): `need_approval` effect, `user_answered` message |
 | Constrained output for small models | a grammar or JSON schema in `call_model` |
 | Steering mid-turn | a message to a running run |
-| MCP | `tools_available` messages (rule 13); the shell routes `run_tool` to the server |
+| MCP (optional, see section 13) | `tools_available` messages (rule 13); the shell routes `run_tool` to the server |
 | Several models, swapping | roles and fallbacks (rule 12), plan and scheduler, with a guard against thrashing |
 | Slots and background tasks | runs (rule 1), timers (rule 3), the scheduler (rule 14); restart is log replay |
-| Memory notes and consolidation | a background run with its own spec, plus pure policies |
+| Memory notes and consolidation | a background run with its own profile, plus pure policies |
 | Monitors and the notification gate | background runs reporting to a pure gate policy fed by feedback (rule 7) |
 | Summarizing old context | a model-call effect from the compaction rule (rule 10) |
-| Subagents, research | child runs (rule 1) |
+| Sub-helpers, research | child runs (rule 1) |
 | Clarifying questions, citations | one more model call; a pure function over reply and passages |
-| LoRA adapters | an adapter in the agent spec (rule 4), `load_adapter` effect |
+| LoRA adapters | an adapter in the helper profile (rule 4), `load_adapter` effect |
 | A learning loop | pure decisions on what to learn, when, and whether the result is better; training is a long-running effect; switching to a new adapter waits for the user's approval |
 | Vision, files, images in results | content parts (rule 2) |
 
 ## 9. Checks (CI on every push: macOS, Linux, Windows)
 
-- **No side effects, by symbol.** The core builds as its own library, and CI lists the symbols it links against. Any
-  reference to I/O, time, threads, randomness or `malloc` fails the build.
-- Tests drive the interface with a scripted fake model: Stop at every stage, late results, broken model output, a
-  restart replayed from the log.
-- Sanitizers on every test run; a short fuzz run of the codec and parsers.
-- Warnings as errors; clang-tidy.
+- **No side effects, by symbol** (`make check`, `tools/check_symbols.sh`). It lists every symbol the compiled objects
+  need from elsewhere. The pure core (`arena`, `plan`, `update`) may use only memory copying and the compiler's stack
+  checks: no I/O, clock, threads, randomness or `malloc`. The boundary (`codec`, `abi`, the vendored yyjson built
+  without its file functions) may also allocate memory, and nothing else.
+- **Sessions as tests** (`make test`). Each file in `tests/cases` is a session of messages with comments; the
+  terminal shell's `drive` mode runs it and the output must match `tests/expected`. Every session is also recorded
+  with `--log` and replayed, and the effects must match. The cases cover startup and model fallback, plain and tool
+  turns, parallel calls finishing out of order, Stop at each stage with late results, bad input, a model repeating
+  itself and the context cut.
+- **Sanitizers** (`make sanitize`): the same tests under AddressSanitizer and UndefinedBehaviorSanitizer.
+- **Fuzzing** (`make fuzz`, Linux CI): arbitrary bytes through the public interface, one message per line, starting
+  from the test sessions.
+- Warnings as errors.
 
 ## 10. The model plan
 
@@ -221,3 +234,5 @@ macOS, Linux and Windows.
 - Whether loading larger models on an 8 GB iPad needs Apple's increased-memory-limit entitlement, and whether a free
   Apple ID can use it.
 - How iOS builds are installed: SideStore with a free Apple ID, or TestFlight with a paid account.
+- How far to support MCP. Its modular tools fit rule 13, but its focus on server connections serves data collection
+  more than the user. Decide before building it; the core does not depend on the answer.
