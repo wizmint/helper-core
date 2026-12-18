@@ -27,6 +27,7 @@ A2
 --- settings after:
 {
     "memory": 2,
+    "theme": "dark",
     "tools": "off"
 }
 

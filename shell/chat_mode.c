@@ -87,22 +87,29 @@ static void on_interrupt(void)
     interrupted = 1;
 }
 
-/* A command: a line starting with "/" and a word, maybe followed by one more (its argument), or a quit word. */
+/* A command: any line starting with "/" and a letter, however many words follow; it is never sent to the model, so
+ * a mistyped command cannot become a message ("/forget everything"). Also the quit words. */
 static int is_command(const char *line)
 {
     while (*line == ' ' || *line == '\t')
         line++;
-    if (*line != '/' || line[1] == '\0' || line[1] == ' ' || line[1] == '/')
-        return 0;
-    for (int words = 0; *line; words++) {
-        if (words == 2)
-            return 0;
-        while (*line && *line != ' ' && *line != '\t')
-            line++;
+    return line[0] == '/' && ((line[1] >= 'a' && line[1] <= 'z') || (line[1] >= 'A' && line[1] <= 'Z'));
+}
+
+/* The words on a command line, the command included. */
+static int words_in(const char *line)
+{
+    int n = 0;
+    while (*line) {
         while (*line == ' ' || *line == '\t')
             line++;
+        if (*line == '\0')
+            break;
+        n++;
+        while (*line && *line != ' ' && *line != '\t')
+            line++;
     }
-    return 1;
+    return n;
 }
 
 /* The command's argument: its second word, NUL-ended in place; "" for none. */
@@ -721,27 +728,20 @@ static void repaint_command(const char *line)
 
 /* ---- settings, and what the model remembers: /memory, /forget, /remember ---- */
 
-/* The settings kept from earlier sessions, for the core at the start: what the file holds, as it is; the core
- * judges it. NULL when there is nothing to send. */
+/* The settings kept from earlier sessions, for the core at the start: the whole file as it is (null when it could
+ * not be read), for the core to take what it knows. NULL when there is no file. */
 static char *settings_message(const char *path)
 {
-    int missing;
+    int missing = 1;
     yyjson_mut_doc *file = path != NULL ? read_json(path, &missing) : NULL;
-    yyjson_mut_val *all = file != NULL ? yyjson_mut_doc_get_root(file) : NULL;
-    static const char *const keys[] = { "memory", "tools" };
     char *out = NULL;
-    yyjson_mut_val *root;
-    yyjson_mut_doc *d = NULL;
-    for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
-        yyjson_mut_val *saved = all != NULL ? yyjson_mut_obj_get(all, keys[i]) : NULL;
-        if (saved == NULL)
-            continue;
-        if (d == NULL)
-            d = message("settings", &root);
-        yyjson_mut_obj_add_val(d, root, keys[i], yyjson_mut_val_mut_copy(d, saved));
-    }
-    if (d != NULL)
+    if (!missing) {
+        yyjson_mut_val *root;
+        yyjson_mut_doc *d = message("settings", &root);
+        yyjson_mut_val *all = file != NULL ? yyjson_mut_doc_get_root(file) : NULL;
+        yyjson_mut_obj_add_val(d, root, "settings", all != NULL ? yyjson_mut_val_mut_copy(d, all) : yyjson_mut_null(d));
         out = finish(d, root);
+    }
     yyjson_mut_doc_free(file);
     return out;
 }
@@ -756,7 +756,13 @@ static void save_setting(shell *sh, yyjson_val *effect)
     int missing;
     yyjson_mut_doc *d = read_json(sh->settings_path, &missing);
     yyjson_mut_val *root = d != NULL ? yyjson_mut_doc_get_root(d) : NULL;
-    if (root == NULL || !yyjson_mut_is_obj(root)) {
+    if (!missing && (root == NULL || !yyjson_mut_is_obj(root))) {   /* never write over what could not be read */
+        yyjson_mut_doc_free(d);
+        printf("%scould not save this setting: %s is not a JSON object, and is left as it is for you to fix; the "
+               "setting holds until you quit%s\n", NOTE, sh->settings_path, PLAIN);
+        return;
+    }
+    if (root == NULL) {
         yyjson_mut_doc_free(d);
         d = yyjson_mut_doc_new(NULL);
         root = d != NULL ? yyjson_mut_obj(d) : NULL;
@@ -936,7 +942,15 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
         if (is_quit(line))
             break;
         if (is_command(line)) {
-            if (is_word(line, "/help"))
+            if (words_in(line) > 2)
+                printf("%sa command takes at most one word after it; %s/help%s%s lists them%s\n", NOTE, COMMAND, PLAIN,
+                       NOTE, PLAIN);
+            else if (words_in(line) == 2 && (names(line, "/help") || names(line, "/new") || names(line, "/forget")
+                                             || names(line, "/remember") || names(line, "/quit") || names(line, "/exit"))) {
+                char word[16];
+                sscanf(line, " %15s", word);
+                printf("%s%s%s%s takes nothing after it%s\n", COMMAND, word, PLAIN, NOTE, PLAIN);
+            } else if (is_word(line, "/help"))
                 help();
             else if (names(line, "/memory"))
                 ok = setting_command(&sh, core, line, "memory", "exchanges");

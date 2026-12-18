@@ -694,6 +694,12 @@ static void settings_tools(step *st, str saved)
 
 static void on_settings(step *st, const message *m)
 {
+    if (m->settings_wrong) {
+        show(st, (str){ NULL, 0 }, SHOW_ERROR, STR("the settings file could not be read: the settings are the defaults"));
+        st->s->memory = -1;
+        st->s->tools_off = false;
+        return;
+    }
     settings_tools(st, m->tools_setting);
     if (m->setting.p == NULL)
         return;

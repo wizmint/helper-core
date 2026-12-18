@@ -142,17 +142,17 @@
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"memory","now":5005}}
 > {"v":1,"kind":"show","event":"note","text":"the model gets your new message and the last 2 exchanges"}
 # Saved settings at the start are taken without being saved again; a broken one is said and left at auto.
-< {"v":1,"kind":"settings","memory":4,"now":5006}
-> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","memory":4,"now":5006}}
+< {"v":1,"kind":"settings","settings":{"memory":4},"now":5006}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","settings":{"memory":4},"now":5006}}
 > {"v":1,"kind":"show","event":"note","text":"the model gets your new message and the last 4 exchanges"}
 < {"v":1,"kind":"memory","now":5007}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"memory","now":5007}}
 > {"v":1,"kind":"show","event":"note","text":"the model gets your new message and the last 4 exchanges"}
-< {"v":1,"kind":"settings","memory":true,"now":5009}
-> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","memory":true,"now":5009}}
+< {"v":1,"kind":"settings","settings":{"memory":true},"now":5009}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","settings":{"memory":true},"now":5009}}
 > {"v":1,"kind":"show","event":"error","reason":"the saved memory setting is not a number of exchanges or auto: the model gets as much as fits"}
-< {"v":1,"kind":"settings","now":5010}
-> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","now":5010}}
+< {"v":1,"kind":"settings","settings":{},"now":5010}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","settings":{},"now":5010}}
 < {"v":1,"kind":"memory","now":5011}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"memory","now":5011}}
 > {"v":1,"kind":"show","event":"note","text":"the model gets as much of the conversation as fits"}

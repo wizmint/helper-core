@@ -139,7 +139,7 @@ These are the places where later features plug in. Version 0 builds all of them 
 | `model_replied(run, parts, tool_calls, tokens)` | `run_tool(run, call)` |
 | `tool_finished(run, call, parts)` | `show(run, event)` |
 | `stop(run)`, `end_run(run)` | `append_log(messages)` |
-| `memory(exchanges)`, `forget(run)`, `remember(run)`, `tools(state)`, `settings(memory, tools)` | `save_setting(key, value)`, `clear_cache(slot)` |
+| `memory(exchanges)`, `forget(run)`, `remember(run)`, `tools(state)`, `settings(file)` | `save_setting(key, value)`, `clear_cache(slot)` |
 | `feedback(run, item, signal)` | `error(message, reason)` |
 
 **What the model remembers is the user's choice.** By default each call sends as much of the conversation as fits
@@ -150,7 +150,8 @@ lands on a user message, so no tool result loses its call. A short window slides
 cannot be reused across turns; with a small window that costs little. The terminal shell has these as `/memory`,
 `/forget` and `/remember`. It passes `/memory`'s argument through as typed: the core judges it, says what the
 setting is, and asks for it to be kept with `save_setting`; the shell writes the settings file only then, and sends
-what the file holds as `settings` at the start, which the core takes without saving again.
+the whole file as `settings` at the start: the core takes the settings it knows, leaves the rest alone, and saves
+nothing for it. The shell never writes over a settings file it could not read.
 
 **The tools are the user's to switch off.** `tools(off)` sends every call without tools, which also drops the
 long tool instructions a model's chat template adds for them; a tool the model calls anyway gets a result saying

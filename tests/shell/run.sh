@@ -35,7 +35,7 @@ for dir in tests/shell/*/; do
         --settings "$tmp/settings.json" --log "$tmp/$name.log" $args < "$dir/input.txt" > "$tmp/$name.out" 2> "$tmp/$name.err" && code=0 || code=$?
     { cat "$tmp/$name.out"; echo "--- stderr"; cat "$tmp/$name.err"; echo "--- exit $code"
       if [ -f "$tmp/settings.json" ]; then echo "--- settings after:"; cat "$tmp/settings.json"; echo; fi
-    } > "$tmp/$name.txt"
+    } | sed "s|$tmp/|TMP/|g" > "$tmp/$name.txt"   # the temporary folder's name differs on every run
     if [ "$bless" = "--bless" ]; then
         cp "$tmp/$name.txt" "$dir/expected.txt"
     elif diff -u "$dir/expected.txt" "$tmp/$name.txt"; then

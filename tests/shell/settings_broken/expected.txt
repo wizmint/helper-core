@@ -1,0 +1,17 @@
+! the settings file could not be read: the settings are the defaults
+[2mloading fake…[0m
+[2mready: fake. Ctrl-C stops a reply; [33m/help[0m[2m lists the commands.[0m
+
+[1m›[0m [38;5;75m[0m[2mthe model now gets your new message and the last 2 exchanges[0m
+[2mcould not save this setting: TMP/settings.json is not a JSON object, and is left as it is for you to fix; the setting holds until you quit[0m
+
+[1m›[0m [38;5;75m[0m[2mtools are on; the model is offered:
+  clock: The current date and time.
+  calculator: Works out an arithmetic expression.[0m
+
+[1m›[0m [38;5;75m[0m
+--- stderr
+--- exit 0
+--- settings after:
+this is not json
+

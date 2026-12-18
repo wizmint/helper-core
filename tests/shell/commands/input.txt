@@ -1,0 +1,6 @@
+/memory 5 please
+/forget everything
+/quit now
+/Bogus
+/tools off now
+Hi

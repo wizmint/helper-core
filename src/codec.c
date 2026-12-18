@@ -422,9 +422,16 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
         return get_str(r, root, "run", true, &m->run);
     case MSG_MEMORY:
         return get_setting_text(r, root, "exchanges", &m->setting);
-    case MSG_SETTINGS:
-        return get_setting_text(r, root, "memory", &m->setting)
-            && get_setting_text(r, root, "tools", &m->tools_setting);
+    case MSG_SETTINGS: {
+        /* The user's whole settings file, as it is: the settings the core knows are taken, the rest left alone. */
+        yyjson_val *saved = yyjson_obj_get(root, "settings");
+        if (saved == NULL || !yyjson_is_obj(saved)) {
+            m->settings_wrong = saved != NULL;
+            return true;
+        }
+        return get_setting_text(r, saved, "memory", &m->setting)
+            && get_setting_text(r, saved, "tools", &m->tools_setting);
+    }
     case MSG_TOOLS:
         return get_setting_text(r, root, "state", &m->setting);
     case MSG_REGISTRY:

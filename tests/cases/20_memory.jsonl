@@ -48,8 +48,8 @@
 {"v":1,"kind":"memory","exchanges":"2","now":5004}
 {"v":1,"kind":"memory","now":5005}
 # Saved settings at the start are taken without being saved again; a broken one is said and left at auto.
-{"v":1,"kind":"settings","memory":4,"now":5006}
+{"v":1,"kind":"settings","settings":{"memory":4},"now":5006}
 {"v":1,"kind":"memory","now":5007}
-{"v":1,"kind":"settings","memory":true,"now":5009}
-{"v":1,"kind":"settings","now":5010}
+{"v":1,"kind":"settings","settings":{"memory":true},"now":5009}
+{"v":1,"kind":"settings","settings":{},"now":5010}
 {"v":1,"kind":"memory","now":5011}

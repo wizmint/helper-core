@@ -249,6 +249,7 @@ typedef struct {
     str setting;          /* memory, tools: what the user asked for, as typed ("5", "auto", "off"); settings: the
                              saved memory setting. NULL .p when not given */
     str tools_setting;    /* settings: the saved tools setting; NULL .p when not given */
+    bool settings_wrong;  /* settings: the file was there but was not a JSON object */
     str model;
     str adapter;
     str reason;

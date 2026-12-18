@@ -47,15 +47,29 @@
 > {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"Ask the clock."}]}
 > {"v":1,"kind":"show","run":"r1","event":"done"}
 # Saved at the start: off is taken and said, nothing saved; a wrong one is said and the tools are on.
-< {"v":1,"kind":"settings","tools":"off","memory":"auto","now":3000}
-> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","tools":"off","memory":"auto","now":3000}}
+< {"v":1,"kind":"settings","settings":{"tools":"off","memory":"auto"},"now":3000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","settings":{"tools":"off","memory":"auto"},"now":3000}}
 > {"v":1,"kind":"show","event":"note","text":"tools are off"}
 < {"v":1,"kind":"tools","now":3001}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"tools","now":3001}}
 > {"v":1,"kind":"show","event":"note","text":"tools are off; the model is not offered:\n  clock: The current date and time.\n  calculator: Works out an arithmetic expression."}
-< {"v":1,"kind":"settings","tools":7,"now":3002}
-> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","tools":7,"now":3002}}
+< {"v":1,"kind":"settings","settings":{"tools":7},"now":3002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","settings":{"tools":7},"now":3002}}
 > {"v":1,"kind":"show","event":"error","reason":"the saved tools setting is not on or off: the tools are on"}
 < {"v":1,"kind":"tools","now":3003}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"tools","now":3003}}
 > {"v":1,"kind":"show","event":"note","text":"tools are on; the model is offered:\n  clock: The current date and time.\n  calculator: Works out an arithmetic expression."}
+# A settings file that is not a JSON object (or could not be read) is said, and the defaults hold; settings the
+# core does not know are left alone.
+< {"v":1,"kind":"settings","settings":null,"now":4000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","settings":null,"now":4000}}
+> {"v":1,"kind":"show","event":"error","reason":"the settings file could not be read: the settings are the defaults"}
+< {"v":1,"kind":"settings","settings":[1,2],"now":4001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","settings":[1,2],"now":4001}}
+> {"v":1,"kind":"show","event":"error","reason":"the settings file could not be read: the settings are the defaults"}
+< {"v":1,"kind":"settings","settings":{"theme":"dark","tools":"off"},"now":4002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","settings":{"theme":"dark","tools":"off"},"now":4002}}
+> {"v":1,"kind":"show","event":"note","text":"tools are off"}
+< {"v":1,"kind":"tools","now":4003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"tools","now":4003}}
+> {"v":1,"kind":"show","event":"note","text":"tools are off; the model is not offered:\n  clock: The current date and time.\n  calculator: Works out an arithmetic expression."}
