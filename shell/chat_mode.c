@@ -1,6 +1,6 @@
 /* The terminal shell's chat mode (DESIGN.md section 12): a conversation with a real model through the core.
  *
- *   helper chat [--config FILE] [--models DIR] [--log FILE] [--think]
+ *   helper chat [--config FILE] [--models DIR] [--registry FILE] [--log FILE] [--think]
  *
  * The shell does what the core's effects say and decides nothing: it reads the hardware and the model files, loads
  * the model the core picks, runs the model and the tools, and prints. With --log, the session is recorded and
@@ -260,16 +260,18 @@ static void add_sampling(yyjson_mut_doc *d, yyjson_mut_val *obj, const char *key
         yyjson_mut_obj_add_sint(d, o, "top_k", sm->top_k);
     if (sm->given & 8)
         yyjson_mut_obj_add_real(d, o, "min_p", sm->min_p);
+    if (sm->given & 16)
+        yyjson_mut_obj_add_real(d, o, "presence_penalty", sm->presence_penalty);
     yyjson_mut_obj_add_val(d, obj, key, o);
 }
 
 /* Settings from a sampling object; `given` says which were numbers. */
 static model_sampling read_sampling(yyjson_val *o)
 {
-    static const char *keys[] = { "temperature", "top_p", "top_k", "min_p" };
+    static const char *keys[] = { "temperature", "top_p", "top_k", "min_p", "presence_penalty" };
     model_sampling sm = { 0 };
-    double *fields[] = { &sm.temperature, &sm.top_p, NULL, &sm.min_p };
-    for (unsigned i = 0; i < 4; i++) {
+    double *fields[] = { &sm.temperature, &sm.top_p, NULL, &sm.min_p, &sm.presence_penalty };
+    for (unsigned i = 0; i < 5; i++) {
         yyjson_val *v = yyjson_obj_get(o, keys[i]);
         if (v == NULL || !yyjson_is_num(v))
             continue;
@@ -336,6 +338,15 @@ static void probe(shell *sh, uint64_t id)
         yyjson_mut_val *m = yyjson_mut_obj(d);
         yyjson_mut_obj_add_strncpy(d, m, "name", entry->d_name, n - 5);
         yyjson_mut_obj_add_strcpy(d, m, "path", path);
+        if (info.basename[0] != '\0') {
+            yyjson_mut_val *id = yyjson_mut_obj(d);
+            yyjson_mut_obj_add_strcpy(d, id, "basename", info.basename);
+            if (info.size_label[0] != '\0')
+                yyjson_mut_obj_add_strcpy(d, id, "size_label", info.size_label);
+            if (info.finetune[0] != '\0')
+                yyjson_mut_obj_add_strcpy(d, id, "finetune", info.finetune);
+            yyjson_mut_obj_add_val(d, m, "identity", id);
+        }
         yyjson_mut_obj_add_uint(d, m, "bytes", info.bytes);
         yyjson_mut_obj_add_sint(d, m, "ctx_max", info.ctx_max);
         yyjson_mut_obj_add_uint(d, m, "kv_per_token", info.kv_per_token);
@@ -557,13 +568,50 @@ static int drain(shell *sh, helper_core *core)
     return 1;
 }
 
-int chat_main(helper_core *core, const char *models_dir, FILE *log, int think)
+/* The app's model registry as a message for the core: the file with "kind" and "now" added; NULL without one. */
+static char *registry_message(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (f == NULL) {
+        fprintf(stderr, "\033[2mno model registry at %s: only what model files say about themselves\033[0m\n", path);
+        return NULL;
+    }
+    size_t cap = 1 << 16, n = 0;
+    char *text = malloc(cap);
+    while (text != NULL && (n += fread(text + n, 1, cap - n, f)) == cap) {
+        char *bigger = realloc(text, cap *= 2);
+        if (bigger == NULL)
+            free(text);
+        text = bigger;
+    }
+    fclose(f);
+    yyjson_doc *doc = text != NULL ? yyjson_read(text, n, 0) : NULL;
+    free(text);
+    yyjson_mut_doc *d = doc != NULL ? yyjson_doc_mut_copy(doc, NULL) : NULL;
+    yyjson_doc_free(doc);
+    yyjson_mut_val *root = d != NULL ? yyjson_mut_doc_get_root(d) : NULL;
+    if (root == NULL || !yyjson_mut_is_obj(root)) {
+        fprintf(stderr, "helper: the model registry %s is not a JSON object; it is not used\n", path);
+        yyjson_mut_doc_free(d);
+        return NULL;
+    }
+    yyjson_mut_obj_remove_key(root, "kind");
+    yyjson_mut_obj_remove_key(root, "now");
+    yyjson_mut_obj_add_str(d, root, "kind", "registry");
+    return finish(d, root);
+}
+
+int chat_main(helper_core *core, const char *models_dir, const char *registry_path, FILE *log, int think)
 {
     shell sh = { .models_dir = models_dir, .log = log, .think = think };
     catch_interrupts();
     yyjson_mut_val *root;
     yyjson_mut_doc *d = message("start", &root);
-    int ok = push(&sh.q, finish(d, root)) && drain(&sh, core);
+    int ok = push(&sh.q, finish(d, root));
+    char *registry = registry_message(registry_path);
+    if (ok && registry != NULL)
+        ok = push(&sh.q, registry);
+    ok = ok && drain(&sh, core);
     if (ok && sh.model == NULL) {
         fprintf(stderr, "helper: no model could be loaded from %s\n", models_dir);
         ok = 0;

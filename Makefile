@@ -22,7 +22,7 @@ YYJSON_FLAGS := -DYYJSON_DISABLE_FILE=1 -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_
 CPPFLAGS += -Iinclude -Isrc -Ivendor/yyjson $(YYJSON_FLAGS)
 WARN := -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Werror
 
-PURE := arena plan update
+PURE := arena plan registry update
 BOUNDARY := codec abi
 CORE_OBJS := $(addprefix $(BUILD)/,$(addsuffix .o,$(PURE) $(BOUNDARY))) $(BUILD)/yyjson.o
 LIB := $(BUILD)/libhelpercore.a

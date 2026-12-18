@@ -35,17 +35,21 @@ make chat
 ./build-chat/helper chat --models ~/models --log chat.log   # record it; ./build/helper replay chat.log
 ```
 
-The model's sampling settings come from its GGUF file when it has them. To set your own for a model, put a file beside
-it with the same name and `.json`, such as `Qwen3.5-2B-Q4_K_M.json`:
+The model's sampling settings come from the app's model registry (`registry/models.json`, the makers'
+recommendations for known models, so nothing is fetched while you chat), else from its GGUF file when it has them.
+To set your own for a model, put a file beside it with the same name and `.json`, such as `Qwen3.5-2B-Q4_K_M.json`:
 
 ```json
-{"sampling": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0},
+{"sampling": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0, "presence_penalty": 1.5},
  "sampling_thinking": {"temperature": 1.0, "top_p": 0.95}}
 ```
 
 `sampling_thinking` is optional: it applies in turns with reasoning (`--think`), over `sampling`.
 
-A helper's configuration (`--config`) can set them too, under `profile.sampling`, and wins over both.
+A helper's configuration (`--config`) can set them too, under `profile.sampling`, and wins over all of these.
+
+To add a model to the registry, add its GGUF repository to `registry/sources.json` (with what its model card says,
+if it says more than `generation_config.json`) and run `python3 -I tools/build_registry.py`, online.
 
 Drive a session by hand: type one JSON message per line and watch the effects.
 

@@ -129,7 +129,7 @@ static bool get_setting(reader *r, yyjson_val *obj, const char *key, double low,
     return true;
 }
 
-/* An optional sampling object (`key`): temperature, top_p, top_k and min_p, each optional. */
+/* An optional sampling object (`key`): temperature, top_p, top_k, min_p and presence_penalty, each optional. */
 static bool get_sampling(reader *r, yyjson_val *obj, const char *key, sampling *out)
 {
     *out = (sampling){ 0 };
@@ -142,7 +142,8 @@ static bool get_sampling(reader *r, yyjson_val *obj, const char *key, sampling *
     bool ok = get_setting(r, v, "temperature", 0, 5, SAMPLE_TEMPERATURE, out, &out->temperature)
            && get_setting(r, v, "top_p", 0, 1, SAMPLE_TOP_P, out, &out->top_p)
            && get_setting(r, v, "top_k", 0, 1000, SAMPLE_TOP_K, out, &top_k)
-           && get_setting(r, v, "min_p", 0, 1, SAMPLE_MIN_P, out, &out->min_p);
+           && get_setting(r, v, "min_p", 0, 1, SAMPLE_MIN_P, out, &out->min_p)
+           && get_setting(r, v, "presence_penalty", -2, 2, SAMPLE_PRESENCE, out, &out->presence_penalty);
     if (ok && (out->given & SAMPLE_TOP_K) && top_k != (double)(long)top_k)
         return fail(r, "top_k");
     out->top_k = (long)top_k;
@@ -253,6 +254,47 @@ static bool get_calls(reader *r, yyjson_val *obj, tool_calls *out)
     return true;
 }
 
+/* The optional "identity" object of a model: basename, size_label and finetune, as its GGUF header gives them. */
+static bool get_identity(reader *r, yyjson_val *obj, model_identity *out)
+{
+    *out = (model_identity){ { "", 0 }, { "", 0 }, { "", 0 } };
+    yyjson_val *v = yyjson_obj_get(obj, "identity");
+    if (v == NULL)
+        return true;
+    return (yyjson_is_obj(v) || fail(r, "identity")) && get_str(r, v, "basename", false, &out->basename)
+        && get_str(r, v, "size_label", false, &out->size_label) && get_str(r, v, "finetune", false, &out->finetune);
+}
+
+static bool get_registry(reader *r, yyjson_val *obj, message *m)
+{
+    bool ok;
+    yyjson_val *arr = get_arr(r, obj, "models", &ok);
+    if (!ok || arr == NULL)
+        return fail(r, "models");
+    size_t count = yyjson_arr_size(arr);
+    if (count > CORE_MAX_REGISTRY)
+        count = CORE_MAX_REGISTRY;
+    m->nregistry = 0;
+    if (count == 0)
+        return true;
+    registry_entry *at = alloc_items(r, count, sizeof *at);
+    if (at == NULL)
+        return fail(r, "models");
+    size_t i, max;
+    yyjson_val *v;
+    yyjson_arr_foreach(arr, i, max, v) {
+        if (i == count)
+            break;
+        if (!yyjson_is_obj(v) || !get_identity(r, v, &at[i].identity) || at[i].identity.basename.n == 0
+            || !get_sampling(r, v, "sampling", &at[i].sampling)
+            || !get_sampling(r, v, "sampling_thinking", &at[i].sampling_thinking))
+            return fail(r, "models");
+    }
+    m->registry = at;
+    m->nregistry = count;
+    return true;
+}
+
 static bool get_models(reader *r, yyjson_val *obj, message *m)
 {
     bool ok;
@@ -274,6 +316,7 @@ static bool get_models(reader *r, yyjson_val *obj, message *m)
         if (i == count)
             break;
         if (!yyjson_is_obj(v) || !get_str(r, v, "name", true, &at[i].name) || !get_str(r, v, "path", true, &at[i].path)
+            || !get_identity(r, v, &at[i].identity)
             || !get_u64(r, v, "bytes", true, &at[i].bytes) || !get_long(r, v, "ctx_max", 0, 0, &at[i].ctx_max)
             || !get_u64(r, v, "kv_per_token", false, &at[i].kv_per_token) || !get_sampling(r, v, "sampling", &at[i].sampling)
             || !get_sampling(r, v, "sampling_local", &at[i].sampling_local)
@@ -299,6 +342,7 @@ static const struct {
     { "tool_finished", MSG_TOOL_FINISHED },
     { "stop", MSG_STOP },
     { "feedback", MSG_FEEDBACK },
+    { "registry", MSG_REGISTRY },
 };
 
 static bool decode_fields(reader *r, yyjson_val *root, message *m)
@@ -331,6 +375,8 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
             && get_parts(r, root, &m->content) && get_bool(r, root, "ok", true, &m->ok);
     case MSG_STOP:
         return get_str(r, root, "run", true, &m->run);
+    case MSG_REGISTRY:
+        return get_registry(r, root, m);
     case MSG_FEEDBACK:
         return get_str(r, root, "run", false, &m->run) && get_str(r, root, "item", false, &ignored)
             && get_str(r, root, "signal", true, &ignored);
@@ -606,6 +652,7 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
         yyjson_mut_obj_add_real(d, sm, "top_p", e->sampling.top_p);
         yyjson_mut_obj_add_sint(d, sm, "top_k", e->sampling.top_k);
         yyjson_mut_obj_add_real(d, sm, "min_p", e->sampling.min_p);
+        yyjson_mut_obj_add_real(d, sm, "presence_penalty", e->sampling.presence_penalty);
         yyjson_mut_obj_add_val(d, o, "sampling", sm);
         if (e->think)
             yyjson_mut_obj_add_bool(d, o, "think", true);

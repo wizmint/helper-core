@@ -1,0 +1,9 @@
+# Packagers name the same model differently. The registry has Unsloth's Gemma: basename "Gemma-4-12B-It", size
+# "12B", fine-tune "it"; this file says "gemma 4", "12b" and no fine-tune. They are the same model.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"registry","now":1001,"models":[{"identity":{"basename":"Gemma-4-12B-It","size_label":"12B","finetune":"it"},"sampling":{"temperature":1.0,"top_p":0.95,"top_k":64}},{"identity":{"basename":"Gemma-4","size_label":"4B"},"sampling":{"temperature":0.2}}]}
+{"v":1,"kind":"hardware_detected","re":1,"ram":17179869184,"now":1002}
+{"v":1,"kind":"inventory","re":1,"now":1003,"models":[{"name":"g","path":"g.gguf","identity":{"basename":"gemma 4","size_label":"12b"},"bytes":7000000000,"ctx_max":32768}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1004}
+# Temperature 1.0, top_p 0.95, top_k 64 from the registry; min_p and presence_penalty the defaults.
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Hi"}],"now":2000}

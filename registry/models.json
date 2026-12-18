@@ -1,0 +1,351 @@
+{
+ "v": 1,
+ "_about": "The app's model registry: the makers' recommended sampling for known models, for computers that cannot reach Hugging Face. Built by tools/build_registry.py from registry/sources.json; edit those, not this.",
+ "built": "2026-12-18",
+ "models": [
+  {
+   "identity": {
+    "basename": "Qwen3.5-0.8B",
+    "size_label": "0.8B"
+   },
+   "sampling": {
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 2.0
+   },
+   "sampling_thinking": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF",
+    "https://huggingface.co/Qwen/Qwen3.5-0.8B (model card, checked 2026-12-18: non-thinking and thinking mode for text tasks)"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Qwen3.5-2B",
+    "size_label": "2B"
+   },
+   "sampling": {
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 2.0
+   },
+   "sampling_thinking": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF",
+    "https://huggingface.co/Qwen/Qwen3.5-2B (model card, checked 2026-12-18: non-thinking and thinking mode for text tasks; the card warns the 2B is prone to thinking loops)"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Qwen3.5-4B",
+    "size_label": "4B"
+   },
+   "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sampling_thinking": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF",
+    "https://huggingface.co/Qwen/Qwen3.5-4B (model card, checked 2026-12-18: instruct mode and thinking mode for general tasks)"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Qwen3.5-9B",
+    "size_label": "9B"
+   },
+   "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sampling_thinking": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
+    "https://huggingface.co/Qwen/Qwen3.5-9B (model card, checked 2026-12-18: instruct mode and thinking mode for general tasks)"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Qwen3.5-27B",
+    "size_label": "27B"
+   },
+   "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sampling_thinking": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF",
+    "https://huggingface.co/Qwen/Qwen3.5-27B/blob/main/generation_config.json",
+    "https://huggingface.co/Qwen/Qwen3.5-27B (model card, checked 2026-12-18: instruct mode and thinking mode for general tasks; generation_config.json has the precise-coding values)"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Qwen3.5-122B-A10B",
+    "size_label": "122B-A10B"
+   },
+   "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sampling_thinking": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Qwen3.5-122B-A10B-GGUF",
+    "https://huggingface.co/Qwen/Qwen3.5-122B-A10B/blob/main/generation_config.json",
+    "https://huggingface.co/Qwen/Qwen3.5-122B-A10B (model card, checked 2026-12-18: instruct mode and thinking mode for general tasks)"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Qwen3.6-35B-A3B",
+    "size_label": "35B-A3B"
+   },
+   "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sampling_thinking": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF",
+    "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/blob/main/generation_config.json",
+    "https://huggingface.co/Qwen/Qwen3.6-35B-A3B (model card, checked 2026-12-18: instruct mode and thinking mode for general tasks)"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Qwen3-8B",
+    "size_label": "8B"
+   },
+   "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "min_p": 0.0
+   },
+   "sampling_thinking": {
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Qwen3-8B-GGUF",
+    "https://huggingface.co/Qwen/Qwen3-8B/blob/main/generation_config.json",
+    "https://huggingface.co/Qwen/Qwen3-8B (model card, checked 2026-12-18: non-thinking and thinking mode)"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Qwen3-Coder-30B-A3B-Instruct",
+    "size_label": "30B-A3B",
+    "finetune": "Instruct"
+   },
+   "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+    "https://huggingface.co/Qwen/Qwen3-Coder-30B-A3B-Instruct/blob/main/generation_config.json"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Gemma-4-26B-A4B-It",
+    "size_label": "26B-A4B",
+    "finetune": "it"
+   },
+   "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 64
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF",
+    "https://huggingface.co/google/gemma-4-26B-A4B-it/blob/main/generation_config.json"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Gemma-4-12B-It",
+    "size_label": "12B",
+    "finetune": "it"
+   },
+   "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 64
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF",
+    "https://huggingface.co/google/gemma-4-12B-it/blob/main/generation_config.json"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Gemma-4-E4B-It",
+    "size_label": "7.5B"
+   },
+   "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 64
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF",
+    "https://huggingface.co/google/gemma-4-E4B-it/blob/main/generation_config.json"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Gemma-4-E2B-It",
+    "size_label": "4.6B"
+   },
+   "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 64
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF",
+    "https://huggingface.co/google/gemma-4-E2B-it/blob/main/generation_config.json"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Glm-4.7-Flash",
+    "size_label": "64x2.6B"
+   },
+   "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/GLM-4.7-Flash-GGUF",
+    "https://huggingface.co/zai-org/GLM-4.7-Flash/blob/main/generation_config.json"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Mistral-Small-3.2-24B-Instruct-2506",
+    "size_label": "24B",
+    "finetune": "Instruct"
+   },
+   "sampling": {
+    "temperature": 0.15
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF",
+    "https://huggingface.co/mistralai/Mistral-Small-3.2-24B-Instruct-2506/blob/main/generation_config.json"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Devstral-Small-2-24B-Instruct-2512",
+    "size_label": "24B",
+    "finetune": "Instruct"
+   },
+   "sampling": {
+    "temperature": 0.15
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF",
+    "https://huggingface.co/mistralai/Devstral-Small-2-24B-Instruct-2512/blob/main/generation_config.json"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "Magistral-Small-2509",
+    "size_label": "Small"
+   },
+   "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.95
+   },
+   "sources": [
+    "https://huggingface.co/unsloth/Magistral-Small-2509-GGUF",
+    "https://huggingface.co/mistralai/Magistral-Small-2509/blob/main/generation_config.json"
+   ]
+  },
+  {
+   "identity": {
+    "basename": "AdaSearch-Qwen2.5",
+    "size_label": "3B",
+    "finetune": "Instruct"
+   },
+   "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20
+   },
+   "sources": [
+    "https://huggingface.co/mradermacher/AdaSearch-Qwen2.5-3B-Instruct-GGUF",
+    "https://huggingface.co/hank0316/AdaSearch-Qwen2.5-3B-Instruct/blob/main/generation_config.json"
+   ]
+  }
+ ]
+}

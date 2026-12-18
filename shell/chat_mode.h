@@ -6,6 +6,6 @@
 
 #include "helper_core.h"
 
-int chat_main(helper_core *core, const char *models_dir, FILE *log, int think);
+int chat_main(helper_core *core, const char *models_dir, const char *registry_path, FILE *log, int think);
 
 #endif

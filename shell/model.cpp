@@ -111,6 +111,14 @@ int model_inspect(const char *path, model_info *out)
     out->kv_per_token = layers * kv_heads * (key_len + value_len) * 2;
     out->ctx_max = (long)gguf_number(g, arch + ".context_length");
     out->chat = !arch.empty() && arch != "clip" && gguf_find_key(g, (arch + ".pooling_type").c_str()) < 0;
+    auto text = [&](const char *key, char *into, size_t size) {
+        int64_t id = gguf_find_key(g, key);
+        if (id >= 0 && gguf_get_kv_type(g, id) == GGUF_TYPE_STRING)
+            std::snprintf(into, size, "%s", gguf_get_val_str(g, id));
+    };
+    text("general.basename", out->basename, sizeof out->basename);
+    text("general.size_label", out->size_label, sizeof out->size_label);
+    text("general.finetune", out->finetune, sizeof out->finetune);
     model_sampling &sm = out->sampling;
     double top_k = 0;
     if (gguf_real(g, "general.sampling.temp", &sm.temperature))
@@ -388,6 +396,7 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         sp.top_p = (float)sampling->top_p;
         sp.top_k = (int32_t)sampling->top_k;
         sp.min_p = (float)sampling->min_p;
+        sp.penalty_present = (float)sampling->presence_penalty;
         session.apply_sampling(sp);
         smpl = common_sampler_init(m->model, sp);
         if (smpl == nullptr)

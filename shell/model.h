@@ -13,7 +13,8 @@ extern "C" {
 
 typedef struct helper_model helper_model;
 
-/* Sampling settings. In model_info, `given` says which ones the file has (1 temperature, 2 top_p, 4 top_k, 8 min_p);
+/* Sampling settings. In model_info, `given` says which ones the file has (1 temperature, 2 top_p, 4 top_k, 8 min_p,
+ * 16 presence_penalty);
  * for model_generate, all four are set, as the core's call_model gives them. */
 typedef struct {
     unsigned given;
@@ -21,6 +22,7 @@ typedef struct {
     double top_p;
     long top_k;
     double min_p;
+    double presence_penalty;
 } model_sampling;
 
 /* What the inventory needs to know about a model file, read from its GGUF header without loading it. */
@@ -30,6 +32,9 @@ typedef struct {
     uint64_t kv_per_token;   /* context memory per token at 16 bits, counting every layer as attention */
     int chat;                /* 0 for files that cannot hold a conversation: embedding models, vision projectors */
     model_sampling sampling; /* what its makers recommend (general.sampling.*), as far as the file says */
+    char basename[128];      /* which model it is: general.basename, size_label, finetune; "" when not given */
+    char size_label[32];
+    char finetune[64];
 } model_info;
 
 /* 0 when the file is not a GGUF model. */

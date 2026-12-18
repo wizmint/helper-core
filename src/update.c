@@ -1,6 +1,8 @@
 /* The helper loop (DESIGN.md section 7). Every decision the core makes is in this file and plan.c. */
 #include "update.h"
 
+#include "registry.h"
+
 #include "plan.h"
 
 typedef struct {
@@ -240,6 +242,8 @@ static sampling layer(sampling below, sampling above)
         below.top_k = above.top_k;
     if (above.given & SAMPLE_MIN_P)
         below.min_p = above.min_p;
+    if (above.given & SAMPLE_PRESENCE)
+        below.presence_penalty = above.presence_penalty;
     below.given |= above.given;
     return below;
 }
@@ -261,14 +265,17 @@ static void call_model(step *st, run *r)
     e->role = p->role;
     e->adapter = p->adapter;
     e->max_tokens = p->max_reply_tokens;
-    const sampling defaults = { SAMPLE_ALL, 0.8, 0.95, 40, 0.05 };
+    const sampling defaults = { SAMPLE_ALL, 0.8, 0.95, 40, 0.05, 0.0 };
     const model_entry *m = &st->s->models[st->s->plan.index];
+    const registry_entry *known = registry_find(st->s->registry, st->s->nregistry, &m->identity);
+    sampling listed = known != NULL ? known->sampling : (sampling){ 0 };
     sampling local = m->sampling_local, helper = p->sampling;
     if (r->think) {
+        listed = layer(listed, known != NULL ? known->sampling_thinking : (sampling){ 0 });
         local = layer(local, m->sampling_local_thinking);
         helper = layer(helper, p->sampling_thinking);
     }
-    e->sampling = layer(layer(layer(defaults, m->sampling), local), helper);
+    e->sampling = layer(layer(layer(layer(defaults, m->sampling), listed), local), helper);
     e->think = r->think;
     e->slot = 0;
 }
@@ -531,10 +538,31 @@ static void on_inventory(step *st, const message *m)
         s->models[i] = m->models[i];
         s->models[i].name = keep(st, m->models[i].name);
         s->models[i].path = keep(st, m->models[i].path);
+        s->models[i].identity.basename = keep(st, m->models[i].identity.basename);
+        s->models[i].identity.size_label = keep(st, m->models[i].identity.size_label);
+        s->models[i].identity.finetune = keep(st, m->models[i].identity.finetune);
         s->failed[i] = false;
     }
     s->have_inventory = true;
     plan_and_load(st);
+}
+
+/* The app's model registry, which the shell sends once; a later one replaces it. */
+static void on_registry(step *st, const message *m)
+{
+    core_state *s = st->s;
+    size_t n = m->nregistry < CORE_MAX_REGISTRY ? m->nregistry : CORE_MAX_REGISTRY;
+    registry_entry *at = n ? keep_alloc(st, n, sizeof *at) : NULL;
+    if (n && at == NULL)
+        return;
+    for (size_t i = 0; i < n; i++) {
+        at[i] = m->registry[i];
+        at[i].identity.basename = keep(st, m->registry[i].identity.basename);
+        at[i].identity.size_label = keep(st, m->registry[i].identity.size_label);
+        at[i].identity.finetune = keep(st, m->registry[i].identity.finetune);
+    }
+    s->registry = at;
+    s->nregistry = n;
 }
 
 static void on_model_loaded(step *st, const message *m)
@@ -590,6 +618,7 @@ bool core_update(const core_state *state, const message *m, core_memory mem, cor
     case MSG_MODEL_REPLIED: on_model_replied(&st, m); break;
     case MSG_TOOL_FINISHED: on_tool_finished(&st, m); break;
     case MSG_STOP:          on_stop(&st, m); break;
+    case MSG_REGISTRY:      on_registry(&st, m); break;
     case MSG_FEEDBACK:      break;   /* kept in the log (rule 7); nothing to decide yet */
     }
     return !st.failed;

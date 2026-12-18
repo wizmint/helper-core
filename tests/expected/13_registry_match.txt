@@ -1,0 +1,30 @@
+# The app's registry gives a model's recommended sampling when its file does not: it sits above the file's header
+# and below what the user wrote beside the file. Packagers name a model differently; this file says basename
+# "Qwen3.5-2B", size "2B", fine-tune "Instruct", and it is the registry's "Qwen3.5", "2B" with no fine-tune. The 9B
+# and the abliterated fine-tune are other models.
+< {"v":1,"kind":"start","now":1000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"start","now":1000}}
+> {"v":1,"kind":"probe_hardware","id":1}
+< {"v":1,"kind":"registry","now":1001,"models":[{"identity":{"basename":"Qwen3.5","size_label":"9B"},"sampling":{"temperature":0.5}},{"identity":{"basename":"Qwen3.5","size_label":"2B","finetune":"abliterated"},"sampling":{"temperature":0.3}},{"identity":{"basename":"Qwen3.5","size_label":"2B"},"sampling":{"temperature":0.7,"top_p":0.8,"top_k":20,"min_p":0},"sampling_thinking":{"temperature":1.0,"top_p":0.95}}]}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"registry","now":1001,"models":[{"identity":{"basename":"Qwen3.5","size_label":"9B"},"sampling":{"temperature":0.5}},{"identity":{"basename":"Qwen3.5","size_label":"2B","finetune":"abliterated"},"sampling":{"temperature":0.3}},{"identity":{"basename":"Qwen3.5","size_label":"2B"},"sampling":{"temperature":0.7,"top_p":0.8,"top_k":20,"min_p":0},"sampling_thinking":{"temperature":1.0,"top_p":0.95}}]}}
+< {"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1002}}
+< {"v":1,"kind":"inventory","re":1,"now":1003,"models":[{"name":"q","path":"q.gguf","identity":{"basename":"Qwen3.5-2B","size_label":"2B","finetune":"Instruct"},"bytes":1300000000,"ctx_max":32768,"sampling":{"temperature":0.6,"top_k":40},"sampling_local":{"min_p":0.02}}]}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"inventory","re":1,"now":1003,"models":[{"name":"q","path":"q.gguf","identity":{"basename":"Qwen3.5-2B","size_label":"2B","finetune":"Instruct"},"bytes":1300000000,"ctx_max":32768,"sampling":{"temperature":0.6,"top_k":40},"sampling_local":{"min_p":0.02}}]}}
+> {"v":1,"kind":"load_model","id":2,"model":{"name":"q","path":"q.gguf","context":8192,"slots":1}}
+> {"v":1,"kind":"show","event":"loading","model":"q"}
+< {"v":1,"kind":"model_loaded","re":2,"now":1004}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_loaded","re":2,"now":1004}}
+> {"v":1,"kind":"show","event":"ready","model":"q"}
+# Temperature 0.7, top_p 0.8 and top_k 20 from the registry over the header's 0.6 and 40; min_p 0.02 from the user.
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Hi"}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Hi"}],"now":2000}}
+> {"v":1,"kind":"call_model","id":3,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.7,"top_p":0.8,"top_k":20,"min_p":0.02,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Hi"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Hello."}],"now":2001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Hello."}],"now":2001}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"Hello."}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+# Reasoning: the registry's thinking set over its own; temperature 1.0, top_p 0.95, top_k 20, min_p 0.02.
+< {"v":1,"kind":"user_said","run":"r1","think":true,"parts":[{"type":"text","text":"Why?"}],"now":2002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","think":true,"parts":[{"type":"text","text":"Why?"}],"now":2002}}
+> {"v":1,"kind":"call_model","id":4,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0.02,"presence_penalty":0.0},"think":true,"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Hi"}]},{"role":"assistant","parts":[{"type":"text","text":"Hello."}]},{"role":"user","parts":[{"type":"text","text":"Why?"}]}]}}

@@ -15,6 +15,7 @@ enum {
     CORE_MAX_RUNS = 16,
     CORE_MAX_CALLS = 16,  /* tool calls one model reply can make at once */
     CORE_MAX_MODELS = 32,
+    CORE_MAX_REGISTRY = 4096,
     CORE_MAX_TOOLS = 32,
     CORE_MAX_EFFECTS = 64,
 };
@@ -84,10 +85,10 @@ struct turn {
 /* ---- sampling: how the model picks each token ---- */
 
 /* Each setting is given or not (`given`). The core layers them, the most specific winning: the profile's, then the
- * model's as the user wrote it down, the model's as its makers recommend, then the defaults below, which are
- * llama.cpp's. While the model reasons, a layer's thinking settings, where it has them, go over its own. The shell
+ * model's as the user wrote it down, the app's registry, the model file's header, then the defaults below, which
+ * are llama.cpp's. While the model reasons, a layer's thinking settings, where it has them, go over its own. The shell
  * applies the result. */
-enum { SAMPLE_TEMPERATURE = 1, SAMPLE_TOP_P = 2, SAMPLE_TOP_K = 4, SAMPLE_MIN_P = 8, SAMPLE_ALL = 15 };
+enum { SAMPLE_TEMPERATURE = 1, SAMPLE_TOP_P = 2, SAMPLE_TOP_K = 4, SAMPLE_MIN_P = 8, SAMPLE_PRESENCE = 16, SAMPLE_ALL = 31 };
 
 typedef struct {
     unsigned given;
@@ -95,6 +96,7 @@ typedef struct {
     double top_p;
     long top_k;
     double min_p;
+    double presence_penalty;   /* against tokens already in the reply; some makers count on it against loops */
 } sampling;
 
 /* ---- the helper profile (rule 4) ---- */
@@ -139,9 +141,18 @@ typedef struct {
 
 typedef enum { MODEL_NONE, MODEL_PROBING, MODEL_LOADING, MODEL_READY, MODEL_FAILED } model_phase;
 
+/* Which model a file holds, from its GGUF header (general.basename, size_label, finetune), as written there. Files
+ * of the same model from different packagers write it differently; registry.c says when two are the same. */
+typedef struct {
+    str basename;
+    str size_label;
+    str finetune;
+} model_identity;
+
 typedef struct {
     str name;
     str path;
+    model_identity identity;
     uint64_t bytes;          /* the weights */
     long ctx_max;            /* the longest context it was trained for */
     uint64_t kv_per_token;   /* context memory per token; 0 when the shell does not know */
@@ -149,6 +160,14 @@ typedef struct {
     sampling sampling_local; /* what the user wrote down for it, beside the file; above the makers' */
     sampling sampling_local_thinking;   /* the same while the model reasons, over `sampling_local` */
 } model_entry;
+
+/* What the app's model registry says of a model: its makers' recommendations as gathered and checked when the app
+ * was built, so a computer that never reaches the internet has them too. */
+typedef struct {
+    model_identity identity;
+    sampling sampling;
+    sampling sampling_thinking;
+} registry_entry;
 
 typedef struct {
     uint64_t ram;
@@ -177,6 +196,8 @@ typedef struct {
     model_entry models[CORE_MAX_MODELS];
     size_t nmodels;
     bool failed[CORE_MAX_MODELS];   /* models that would not load */
+    const registry_entry *registry;
+    size_t nregistry;
     model_plan plan;
     run runs[CORE_MAX_RUNS];
     size_t nruns;
@@ -196,6 +217,7 @@ typedef enum {
     MSG_TOOL_FINISHED,
     MSG_STOP,
     MSG_FEEDBACK,
+    MSG_REGISTRY,
 } message_kind;
 
 typedef struct {
@@ -215,6 +237,8 @@ typedef struct {
     hardware hw;
     const model_entry *models;
     size_t nmodels;
+    const registry_entry *registry;
+    size_t nregistry;
     str logged;           /* the message as the core writes it to the log (rule 9) */
 } message;
 

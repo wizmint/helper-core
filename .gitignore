@@ -2,3 +2,4 @@ build/
 build-san/
 build-fuzz/
 build-chat/
+__pycache__/
