@@ -26,7 +26,8 @@ set(YYJSON_FLAGS YYJSON_DISABLE_FILE=1 YYJSON_DISABLE_INCR_READER=1 YYJSON_DISAB
 add_library(helpercore STATIC
     ${ROOT}/src/arena.c ${ROOT}/src/plan.c ${ROOT}/src/registry.c ${ROOT}/src/reclaim.c ${ROOT}/src/update.c ${ROOT}/src/codec.c ${ROOT}/src/abi.c
     ${ROOT}/vendor/yyjson/yyjson.c)
-target_include_directories(helpercore PUBLIC ${ROOT}/include ${ROOT}/vendor/yyjson PRIVATE ${ROOT}/src)
+target_include_directories(helpercore PUBLIC ${ROOT}/include PRIVATE ${ROOT}/src)
+target_include_directories(helpercore SYSTEM PUBLIC ${ROOT}/vendor/yyjson)
 target_compile_definitions(helpercore PUBLIC ${YYJSON_FLAGS})
 
 if(WIN32)
@@ -41,7 +42,7 @@ target_compile_definitions(helper PRIVATE HELPER_CHAT)
 target_include_directories(helper PRIVATE ${ROOT}/shell)
 
 add_library(sqlite STATIC ${ROOT}/vendor/sqlite/sqlite3.c)
-target_include_directories(sqlite PUBLIC ${ROOT}/vendor/sqlite)
+target_include_directories(sqlite SYSTEM PUBLIC ${ROOT}/vendor/sqlite)
 target_compile_definitions(sqlite PRIVATE SQLITE_ENABLE_FTS5 SQLITE_THREADSAFE=0 SQLITE_OMIT_LOAD_EXTENSION
     SQLITE_DEFAULT_MEMSTATUS=0 SQLITE_DQS=0 SQLITE_OMIT_DEPRECATED SQLITE_OMIT_SHARED_CACHE)
 target_link_libraries(helper PRIVATE helpercore llama-common sqlite)

@@ -13,7 +13,7 @@ YYJSON_FLAGS := -DYYJSON_DISABLE_FILE=1 -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_
                 -DYYJSON_DISABLE_NON_STANDARD=1
 SQLITE_FLAGS := -DSQLITE_ENABLE_FTS5 -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DEFAULT_MEMSTATUS=0 \
                 -DSQLITE_DQS=0 -DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_SHARED_CACHE
-CPPFLAGS += -Iinclude -Isrc -Ivendor/yyjson $(YYJSON_FLAGS)
+CPPFLAGS += -Iinclude -Isrc -isystem vendor/yyjson $(YYJSON_FLAGS)
 WARN := -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Werror
 
 PURE := arena plan registry reclaim update
@@ -72,7 +72,7 @@ fuzz:
 		fuzz/fuzz_send.c $(CORE_OBJS:$(BUILD)/%=build/fuzz/%) -lm
 
 $(FAKE): $(SHELL_SRC) shell/*.h $(LIB) $(BUILD)/sqlite3.o
-	$(CC) $(CPPFLAGS) -Ishell -Ivendor/sqlite -DHELPER_CHAT $(CFLAGS) $(WARN) -Wno-missing-prototypes $(SAN) \
+	$(CC) $(CPPFLAGS) -Ishell -isystem vendor/sqlite -DHELPER_CHAT $(CFLAGS) $(WARN) -Wno-missing-prototypes $(SAN) \
 		-o $@ $(SHELL_SRC) $(BUILD)/sqlite3.o $(LIB) -lm
 
 shell-test: $(FAKE) $(BIN)
@@ -96,7 +96,7 @@ fuzz-run: fuzz
 TIDY ?= clang-tidy
 FORMAT ?= clang-format
 SDK_PATH := $(shell xcrun --show-sdk-path 2>/dev/null)
-TIDY_FLAGS := -std=c11 -Iinclude -Isrc -Ishell -Ivendor/yyjson -Ivendor/sqlite -DHELPER_CHAT -DYYJSON_DISABLE_FILE=1 $(if $(SDK_PATH),-isysroot $(SDK_PATH))
+TIDY_FLAGS := -std=c11 -Iinclude -Isrc -Ishell -isystem vendor/yyjson -isystem vendor/sqlite -DHELPER_CHAT -DYYJSON_DISABLE_FILE=1 $(if $(SDK_PATH),-isysroot $(SDK_PATH))
 LINT_SRC := $(filter-out shell/platform_windows.c,$(wildcard src/*.c shell/*.c fuzz/*.c))
 FORMAT_SRC := $(wildcard src/*.c src/*.h include/*.h shell/*.c shell/*.h shell/*.cpp fuzz/*.c)
 
