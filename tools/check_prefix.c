@@ -24,9 +24,18 @@ typedef struct {
 static const char *const CAUSES[] = { "settings", "tools",   "compact", "memory",      "forget",
                                       "remember", "restore", "end_run", "model_loaded" };
 
+static char *copied(const char *text)
+{
+    size_t n = strlen(text) + 1;
+    char *out = malloc(n);
+    if (out != NULL)
+        memcpy(out, text, n);
+    return out;
+}
+
 static char *written(yyjson_val *v)
 {
-    return v != NULL ? yyjson_val_write(v, 0, NULL) : strdup("");
+    return v != NULL ? yyjson_val_write(v, 0, NULL) : copied("");
 }
 
 static conversation *find(checker *c, const char *id)
@@ -38,7 +47,7 @@ static conversation *find(checker *c, const char *id)
         return NULL;
     conversation *r = &c->runs[c->nruns++];
     memset(r, 0, sizeof *r);
-    r->id = strdup(id);
+    r->id = copied(id);
     return r;
 }
 
