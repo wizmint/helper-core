@@ -258,7 +258,7 @@ been compiled.
 - **Fuzzing** (`make fuzz-run`, meant for Linux CI; on a Mac it needs LLVM's own clang, as Apple's has no libFuzzer):
   arbitrary bytes through the public interface, one message per line, starting from the test sessions and a
   dictionary of the core's message words (`fuzz/messages.dict`). The core's memory is reclaimed after every message,
-  and an input may start with a configuration. What it finds is kept in `build-fuzz/corpus`, so each run goes on from
+  and an input may start with a configuration. What it finds is kept in `build/fuzz/corpus`, so each run goes on from
   the last. **Run once so far:** 10 minutes, 250,283 inputs, no crash, leak or undefined behavior. That run never
   reached reclaiming or the reading of a configuration; the target now does both, but has not run since. Fuzzing is
   meant to run a few minutes in CI on every push and for longer overnight, not while someone waits.

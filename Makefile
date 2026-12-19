@@ -59,13 +59,13 @@ check: $(CORE_OBJS)
 	sh tools/check_symbols.sh $(BUILD)
 
 sanitize:
-	$(MAKE) BUILD=build-san SAN="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" test
+	$(MAKE) BUILD=build/san SAN="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" test
 
 FUZZ_SAN := -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all
 fuzz:
-	$(MAKE) BUILD=build-fuzz SAN="-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all" $(CORE_OBJS:$(BUILD)/%=build-fuzz/%)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(FUZZ_SAN) -Ishell -o build-fuzz/fuzz_send \
-		fuzz/fuzz_send.c $(CORE_OBJS:$(BUILD)/%=build-fuzz/%) -lm
+	$(MAKE) BUILD=build/fuzz SAN="-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all" $(CORE_OBJS:$(BUILD)/%=build/fuzz/%)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(FUZZ_SAN) -Ishell -o build/fuzz/fuzz_send \
+		fuzz/fuzz_send.c $(CORE_OBJS:$(BUILD)/%=build/fuzz/%) -lm
 
 $(FAKE): $(SHELL_SRC) shell/*.h $(LIB) $(BUILD)/sqlite3.o
 	$(CC) $(CPPFLAGS) -Ishell -Ivendor/sqlite -DHELPER_CHAT $(CFLAGS) $(WARN) -Wno-missing-prototypes $(SAN) \
@@ -80,14 +80,14 @@ chat:
 	cmake --build build-chat --target helper -j $(JOBS)
 
 clean:
-	rm -rf build build-san build-fuzz
+	rm -rf build
 
 FUZZ_TIME ?= 600
 fuzz-run: fuzz
-	sh tools/fuzz_seeds.sh build-fuzz/seeds
-	mkdir -p build-fuzz/corpus build-fuzz/crashes
-	./build-fuzz/fuzz_send -max_total_time=$(FUZZ_TIME) -max_len=65536 -dict=fuzz/messages.dict \
-		-artifact_prefix=build-fuzz/crashes/ -print_final_stats=1 build-fuzz/corpus build-fuzz/seeds
+	sh fuzz/seeds.sh build/fuzz/seeds
+	mkdir -p build/fuzz/corpus build/fuzz/crashes
+	./build/fuzz/fuzz_send -max_total_time=$(FUZZ_TIME) -max_len=65536 -dict=fuzz/messages.dict \
+		-artifact_prefix=build/fuzz/crashes/ -print_final_stats=1 build/fuzz/corpus build/fuzz/seeds
 
 TIDY ?= clang-tidy
 FORMAT ?= clang-format
