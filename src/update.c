@@ -33,6 +33,11 @@ static void show(step *st, str run_id, show_event event, str text)
     e->text = text;
 }
 
+static void note(step *st, str run_id, str text)
+{
+    show(st, run_id, SHOW_NOTE, text);
+}
+
 static uint64_t new_id(step *st)
 {
     return ++st->s->next_id;
@@ -224,11 +229,40 @@ static bool summary_sent(const core_state *s, const run *r)
     return r->summary.n > 0 && s->memory < 0 && r->forgotten == NULL;
 }
 
+enum { SCALE_ONE = 1000, SCALE_LEAST = 250, SCALE_MOST = 8000 };
+
+static long fixed_tokens(const step *st, const run *r)
+{
+    return (long)(st->s->profile.system.n / 4) + tools_tokens(st->s, r);
+}
+
 static long turns_budget(const step *st, const run *r)
 {
     const profile *p = &st->s->profile;
     long summary = summary_sent(st->s, r) ? estimate(r->summary) + 16 : 0;
-    return st->s->plan.context - p->max_reply_tokens - (long)(p->system.n / 4) - tools_tokens(st->s, r) - summary;
+    long room = st->s->plan.context - p->max_reply_tokens;
+    if (st->s->scale > 0)
+        room = room * SCALE_ONE / st->s->scale;
+    return room - fixed_tokens(st, r) - summary;
+}
+
+static long clamped_scale(long scale)
+{
+    return scale < SCALE_LEAST ? SCALE_LEAST : scale > SCALE_MOST ? SCALE_MOST : scale;
+}
+
+static void measured(core_state *s, run *r, const message *m)
+{
+    if (m->prompt_tokens > 0 && r->sent_estimate > 0)
+        s->scale = clamped_scale(m->prompt_tokens * SCALE_ONE / r->sent_estimate);
+}
+
+static const turn *latest_user(const run *r)
+{
+    const turn *t = r->last;
+    while (t != NULL && t->kind != TURN_USER)
+        t = t->prev;
+    return t;
 }
 
 static const turn *view_start(const core_state *s, const run *r)
@@ -318,6 +352,19 @@ static void call_model(step *st, run *r)
     const turn *from, *was = r->first;
     bool may_summarize = st->s->compact_auto && st->s->memory < 0 && r->forgotten == NULL;
     long tokens = fit_context(st, r, &from), room = turns_budget(st, r);
+    if (r->shrink && from == r->sent_from && latest_user(r) != NULL && latest_user(r) != from) {
+        r->first = latest_user(r);
+        tokens = fit_context(st, r, &from);
+    }
+    if (r->shrink && from == r->sent_from) {
+        r->shrink = false;
+        placeholder(st, r, STR("(this reply failed)"));
+        end_turn(st, r, STR("the message is too long for the model's context by itself"));
+        return;
+    }
+    if (r->shrink)
+        note(st, r->id, STR("the conversation was longer than estimated; sending less of it"));
+    r->shrink = false;
     if (may_summarize && was != NULL && r->first != was) {
         summarize(st, r, was);
         return;
@@ -332,6 +379,8 @@ static void call_model(step *st, run *r)
         return;
     }
     r->rounds++;
+    r->sent_estimate = tokens + fixed_tokens(st, r) + (summary_sent(st->s, r) ? estimate(r->summary) + 16 : 0);
+    r->sent_from = from;
     r->model_effect = new_id(st);
     r->phase = RUN_WAITING_MODEL;
     effect *e = emit(st, EFFECT_CALL_MODEL, r->id);
@@ -616,6 +665,7 @@ static run *begin_turn(step *st, const message *m, turn **added)
     r->think = m->think;
     r->rounds = 0;
     r->repeats = 0;
+    r->retried = false;
     r->last_calls = 0;
     return r;
 }
@@ -905,6 +955,14 @@ static void on_model_replied(step *st, const message *m)
     }
     if (r == NULL || r->phase != RUN_WAITING_MODEL || m->re != r->model_effect)
         return;
+    measured(st->s, r, m);
+    if (m->cut_off) {
+        char n[21];
+        note(st, r->id,
+             said(st,
+                  said(st, STR("the reply was cut off at the limit of "), digits_of(n, (uint64_t)p->max_reply_tokens)),
+                  STR(" tokens")));
+    }
     turn *t = add_turn(st, r, TURN_ASSISTANT);
     t->content = keep_parts(st, m->content);
     t->calls = keep_calls(st, m->calls);
@@ -1006,11 +1064,6 @@ static void on_stop(step *st, const message *m)
     run *r = find_run(st->s, m->run);
     if (r != NULL && r->phase != RUN_IDLE)
         stop_run(st, r);
-}
-
-static void note(step *st, str run_id, str text)
-{
-    show(st, run_id, SHOW_NOTE, text);
 }
 
 enum { MEMORY_MAX = 100000, MEMORY_WRONG = -2 };
@@ -1356,6 +1409,7 @@ static void on_model_loaded(step *st, const message *m)
     if (s->model != MODEL_LOADING || m->re != s->load_effect)
         return;
     s->model = MODEL_READY;
+    s->scale = 0;
     settle_sampling(s);
     show(st, (str){ NULL, 0 }, SHOW_READY, s->plan.name);
 }
@@ -1370,6 +1424,15 @@ static void on_model_failed(step *st, const message *m)
             return;
         }
         if (r != NULL && r->phase == RUN_WAITING_MODEL && m->re == r->model_effect) {
+            measured(s, r, m);
+            if (m->too_long && !r->retried) {
+                r->retried = true;
+                r->shrink = true;
+                if (m->prompt_tokens <= 0)
+                    s->scale = clamped_scale((s->scale > 0 ? s->scale : SCALE_ONE) * 3 / 2);
+                call_model(st, r);
+                return;
+            }
             placeholder(st, r, STR("(this reply failed)"));
             end_turn(st, r, said(st, STR("the model failed: "), m->reason));
         }

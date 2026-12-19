@@ -1,0 +1,26 @@
+# The core estimates tokens at four bytes each; the shell measures the real prompt with the model's tokenizer and
+# says so with each reply. The core scales later estimates to match, so a small context does not overflow. A prompt
+# that still does not fit is sent once more with less of the conversation, then given up. A reply that reaches the
+# reply limit says so.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1003}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"First."}],"tokens":1000,"now":2000}
+# The real prompt was more than three times the estimate.
+{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"One."}],"tokens":100,"prompt_tokens":4000,"now":2001}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Second."}],"tokens":1000,"now":2002}
+# So the first exchange no longer fits, and only the new message is sent. Its reply reached the limit.
+{"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"Two, and on and on"}],"tokens":1024,"cut_off":true,"prompt_tokens":1400,"now":2003}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Third."}],"tokens":200,"now":2004}
+# Too long after all: measured, and sent once more with less.
+{"v":1,"kind":"model_failed","run":"r1","re":5,"reason":"the conversation does not fit the model's context","too_long":true,"prompt_tokens":9000,"now":2005}
+# Too long again: given up.
+{"v":1,"kind":"model_failed","run":"r1","re":6,"reason":"the conversation does not fit the model's context","too_long":true,"prompt_tokens":8500,"now":2006}
+# Without a measurement the scale grows by half, and the retry works.
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Fourth."}],"tokens":200,"now":2007}
+{"v":1,"kind":"model_failed","run":"r1","re":7,"reason":"the conversation does not fit the model's context","too_long":true,"now":2008}
+{"v":1,"kind":"model_replied","run":"r1","re":8,"parts":[{"type":"text","text":"Four."}],"tokens":10,"prompt_tokens":300,"now":2009}
+# Other failures are not retried.
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Fifth."}],"tokens":200,"now":2010}
+{"v":1,"kind":"model_failed","run":"r1","re":9,"reason":"llama.cpp failed while generating","now":2011}

@@ -145,6 +145,10 @@ typedef struct {
     const turn *forgotten;
     parts summary;
     uint64_t summary_effect;
+    long sent_estimate;
+    const turn *sent_from;
+    bool retried;
+    bool shrink;
 } run;
 
 typedef enum { MODEL_NONE, MODEL_PROBING, MODEL_LOADING, MODEL_READY, MODEL_FAILED } model_phase;
@@ -210,6 +214,7 @@ typedef struct {
     long memory;
     bool tools_off;
     bool compact_auto;
+    long scale;
 } core_state;
 
 typedef enum {
@@ -244,6 +249,9 @@ typedef struct {
     parts content;
     tool_calls calls;
     long tokens;
+    long prompt_tokens;
+    bool too_long;
+    bool cut_off;
     bool ok;
     bool think;
     str setting;

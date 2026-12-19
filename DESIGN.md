@@ -121,7 +121,9 @@ These are the places where later features plug in. Version 0 builds all of them 
 9. **The message log is the record.** The state is the log run through `update`. Saving is `append_log`. Rewind,
    forking a conversation, crash recovery, debugging a bad session and training data all come from replaying it.
 10. **The start of the context stays stable,** so the model's prompt cache stays valid: compaction is rare and in
-    large chunks, the system prompt and tool list are never touched, and everything else is appended.
+    large chunks, the system prompt and tool list are never touched, and everything else is appended. `make test`
+    checks it (`tools/check_prefix.c`): across every recorded session, the system prompt and tools change only after a
+    setting, a summary, a forget or a restore, and a turn sent before is always sent again byte for byte, or not at all.
 11. **A tool call moves through stages:** proposed, (hook), (approval), running, (progress), then done, failed or
     cancelled. Hooks, permission prompts, sandboxing and progress plug in at a stage.
 12. **Models are called by role** (`main`, `fast`, `vision`, `embed`). The plan maps roles to loaded models, with
@@ -135,9 +137,9 @@ These are the places where later features plug in. Version 0 builds all of them 
 | Messages (shell to core) | Effects (core to shell) |
 |---|---|
 | `inventory(models)`, `hardware_detected(profile)`, `registry(models)` | `probe_hardware` |
-| `model_loaded`, `model_failed(reason)`; `model_failed(run, reason)` for a call | `load_model(plan)` |
+| `model_loaded`, `model_failed(reason)`; `model_failed(run, reason, prompt_tokens, too_long)` for a call | `load_model(plan)` |
 | `user_said(run, parts, think)`, `recall(run, parts, think)` | `call_model(run, role, slot, sampling, think, purpose, request)` |
-| `model_replied(run, parts, tool_calls, tokens)` | `run_tool(run, call)` |
+| `model_replied(run, parts, tool_calls, tokens, prompt_tokens, cut_off)` | `run_tool(run, call)` |
 | `tool_finished(run, call, parts, passages)` | `show(run, event)` |
 | `stop(run)`, `end_run(run)` | `append_log(messages)` |
 | `memory(exchanges)`, `forget(run)`, `remember(run)`, `tools(state)`, `compact(state)`, `settings(file)` | `save_setting(key, value)`, `clear_cache(slot)` |
@@ -175,7 +177,8 @@ turn already over) is ignored.
 READY          on user_said      -> build request, emit call_model           -> WAITING_MODEL
 WAITING_MODEL  on model_replied  -> tool calls: check each, emit run_tool    -> WAITING_TOOLS
                                     text:       emit show, append_log        -> READY
-WAITING_MODEL  on model_failed   -> emit show(error)                         -> READY
+WAITING_MODEL  on model_failed   -> too long, first time: send less          -> WAITING_MODEL
+                                    otherwise: emit show(error)              -> READY
 WAITING_TOOLS  on tool_finished  -> all in: emit call_model                  -> WAITING_MODEL
 any            on stop           -> drop pending ids, emit show(stopped)     -> READY
 any            on stale id       -> ignore
@@ -320,7 +323,7 @@ on macOS, Linux and Windows; it is not running yet (section 9).
 
 **The chat's files, by job.** `shell/chat_mode.c` runs the conversation and the effects that do work (loading and
 calling the model, tools); `commands.c` recognises commands and passes them to the core; `screen.c` holds the colors
-and the drawing (the wrapped `/help`, clearing); `messages.c` builds the JSON for the core and reads its effects;
+and the drawing (the wrapped `/help`, taken off the screen again when the next line is sent; clearing); `messages.c` builds the JSON for the core and reads its effects;
 `settings.c` reads and writes the files the shell keeps for the core; `store.c` keeps the conversation and searches
 it (section 13). `chat_shell.h` is what they share.
 
@@ -341,6 +344,20 @@ separate and opt-in.
 The store is a cache of the core's own decisions, not a second record: it holds the turns as the core wrote them,
 so the shell never works out what the conversation was. The `restore` message is logged like any other, so a session
 replays (rule 9).
+
+**Measured, not guessed.** The core estimates tokens at four bytes each, but only the model's tokenizer knows the
+real count, and the chat template adds its own. So the shell measures every prompt it sends and says so in the reply
+(`prompt_tokens`). The core compares that with its own estimate of the same request and scales what fits by the
+difference (between a quarter and eight times), until the next measurement; a newly loaded model starts over. The
+measurement is a message, so a replay makes the same choices (rule 9).
+
+- A prompt that still does not fit comes back as `model_failed` with `too_long`. The core scales by the measurement
+  and sends the turn once more with less of the conversation: as much as fits, or only the latest message if that is
+  all that can be dropped. If even that is no smaller, or it fails again, it gives up and says so.
+- Any other failure is not retried: llama.cpp's errors do not go away on a second try, and a retry costs a small
+  machine time. The turn ends with "(this reply failed)".
+- A reply that reaches the reply limit (`cut_off`) is kept and noted: "the reply was cut off at the limit of 1024
+  tokens". A turn already stops at `max_rounds` model calls and at `max_repeats` identical rounds of tool calls.
 
 **When the conversation stops fitting.** `fit_context` (`src/update.c`) cuts the oldest turns in one large step, down
 to half of what fits, at the start of a user turn (rule 10). What happens to the turns before the cut is the user's

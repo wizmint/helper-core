@@ -156,18 +156,18 @@ static int run_command(shell *sh, helper_core *core, const char *kind)
     return push(&sh->q, finish(d, root)) && drain(sh, core);
 }
 
-static void help(void)
+static int help(void)
 {
-    help_entry("/compact [off/auto]", "Auto compact old memory; off drops.");
-    help_entry("/exit", "Also /quit, quit, exit & control-c.");
-    help_entry("/forget", "Forget past turns up to this point.");
-    help_entry("/memory [n/auto]", "Remember n turns; 'auto' sends all.");
-    help_entry("/new", "Delete current chat and start over.");
-    help_entry("/recall [message]", "Recall long term memory clearly.");
-    help_entry("/remember", "Remember past turns again.");
-    help_entry("/tools [on/off]", "Turn tools on and off.");
+    int lines = help_entry("/compact [off/auto]", "Auto compact old memory; off drops.");
+    lines += help_entry("/exit", "Also /quit, quit, exit & control-c.");
+    lines += help_entry("/forget", "Forget past turns up to this point.");
+    lines += help_entry("/memory [n/auto]", "Remember n turns; 'auto' sends all.");
+    lines += help_entry("/new", "Delete current chat and start over.");
+    lines += help_entry("/recall [message]", "Recall long term memory clearly.");
+    lines += help_entry("/remember", "Remember past turns again.");
+    lines += help_entry("/tools [on/off]", "Turn tools on and off.");
     putchar('\n');
-    help_entry("control-c", "Stop the current AI turn");
+    return lines + 1 + help_entry("control-c", "Stop the current AI turn");
 }
 
 int command(shell *sh, helper_core *core, char *line)
@@ -185,7 +185,7 @@ int command(shell *sh, helper_core *core, char *line)
         sscanf(line, " %15s", word);
         printf("%s%s%s%s takes nothing after it%s\n", COMMAND, word, PLAIN, NOTE, PLAIN);
     } else if (is_word(line, "/help"))
-        help();
+        sh->help_rows = prompt_rows(line) + help() + 1;
     else if (names(line, "/memory"))
         ok = setting_command(sh, core, line, "memory", "exchanges");
     else if (names(line, "/tools"))

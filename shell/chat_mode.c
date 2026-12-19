@@ -250,6 +250,7 @@ static void call(shell *sh, yyjson_val *effect)
     const char *run = str_of(effect, "run");
     char *request = yyjson_val_write(yyjson_obj_get(effect, "request"), 0, NULL);
     char *reply = NULL, err[512] = "";
+    generate_info info = { 0, 0, 0 };
     model_sampling sampling = read_sampling(yyjson_obj_get(effect, "sampling"));
     generate_status status = GENERATE_FAILED;
     sh->streamed_reasoning.n = sh->streamed_text.n = 0;
@@ -261,7 +262,7 @@ static void call(shell *sh, yyjson_val *effect)
         generating = 1;
         status = model_generate(sh->model, request, yyjson_get_int(yyjson_obj_get(effect, "max_tokens")), &sampling,
                                 yyjson_get_bool(yyjson_obj_get(effect, "think")), &interrupted, progress, sh, &reply,
-                                err, sizeof err);
+                                &info, err, sizeof err);
         generating = 0;
     }
     free(request);
@@ -285,6 +286,8 @@ static void call(shell *sh, yyjson_val *effect)
         yyjson_mut_obj_add_strcpy(d, root, "run", run);
         yyjson_mut_obj_add_uint(d, root, "re", id_of(effect));
         yyjson_mut_obj_add_strcpy(d, root, "reason", err);
+        if (info.too_long)
+            yyjson_mut_obj_add_bool(d, root, "too_long", true);
     } else {
         d = message("model_replied", &root);
         yyjson_mut_obj_add_strcpy(d, root, "run", run);
@@ -296,7 +299,11 @@ static void call(shell *sh, yyjson_val *effect)
         yyjson_obj_foreach (yyjson_doc_get_root(r), i, max, k, v)
             yyjson_mut_obj_add(root, yyjson_val_mut_copy(d, k), yyjson_val_mut_copy(d, v));
         yyjson_doc_free(r);
+        if (info.cut_off)
+            yyjson_mut_obj_add_bool(d, root, "cut_off", true);
     }
+    if (status != GENERATE_STOPPED && info.prompt_tokens > 0)
+        yyjson_mut_obj_add_int(d, root, "prompt_tokens", info.prompt_tokens);
     free(reply);
     push(&sh->q, finish(d, root));
 }
@@ -516,8 +523,8 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
             line[--n] = '\0';
         if (n == 0)
             break;
-        if (is_quit(line) || is_command(line))
-            repaint_command(line);
+        erase_above(sh.help_rows, line);
+        sh.help_rows = 0;
         if (is_quit(line))
             break;
         if (is_command(line)) {

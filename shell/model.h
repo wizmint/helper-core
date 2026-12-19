@@ -42,9 +42,16 @@ typedef enum { GENERATE_DONE, GENERATE_STOPPED, GENERATE_FAILED } generate_statu
 
 typedef void (*generate_progress)(void *ctx, const char *reasoning, const char *text, int tokens);
 
+typedef struct {
+    int prompt_tokens;
+    int too_long;
+    int cut_off;
+} generate_info;
+
 generate_status model_generate(helper_model *m, const char *request_json, int max_tokens,
                                const model_sampling *sampling, int think, volatile sig_atomic_t *stop,
-                               generate_progress progress, void *ctx, char **reply, char *err, size_t errlen);
+                               generate_progress progress, void *ctx, char **reply, generate_info *info, char *err,
+                               size_t errlen);
 
 #ifdef __cplusplus
 }

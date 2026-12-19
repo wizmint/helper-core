@@ -79,6 +79,7 @@ static void copy_turns(copier *c, const run *in, run *out)
 {
     out->first = out->last = NULL;
     out->forgotten = NULL;
+    out->sent_from = NULL;
     turn *newer = NULL;
     for (const turn *t = in->last; t != NULL; t = t->prev) {
         turn *nt = alloc(c, 1, sizeof *nt);
@@ -96,6 +97,8 @@ static void copy_turns(copier *c, const run *in, run *out)
                       .unsearchable = t->unsearchable };
         if (t == in->forgotten)
             out->forgotten = nt;
+        if (t == in->sent_from)
+            out->sent_from = nt;
         if (newer != NULL)
             newer->prev = nt;
         else

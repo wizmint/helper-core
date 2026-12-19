@@ -36,8 +36,9 @@ make lint       # clang-tidy with the rules in .clang-tidy; any finding fails (T
 make format     # clang-format every file to .clang-format; make format-check only reports (FORMAT=...)
 ```
 
-`make test` runs 40 recorded sessions: 24 through the core alone (each also with memory reclaimed after every message,
-and replayed from its log), and 16 through the chat on a scripted fake model.
+`make test` runs 42 recorded sessions: 25 through the core alone (each also with memory reclaimed after every message,
+and replayed from its log), and 17 through the chat on a scripted fake model. Then it checks every model call in them
+keeps the start of the request the same, so llama.cpp's prompt cache keeps working.
 
 Talk to a model: build the chat shell (needs CMake and a C++17 compiler; the first build compiles llama.cpp) and
 point it at a folder of GGUF models. The core picks the largest one that fits this device. On an Intel Mac, Homebrew builds CMake from
@@ -54,7 +55,7 @@ In the chat:
 
 | Command | |
 |---|---|
-| `/help` | the list of commands |
+| `/help` | the list of commands, taken off the screen again when you send your next message |
 | `/memory N` | send the model only your new message and the last N exchanges; `/memory 0` only the new message; `/memory auto` as much as fits (the default) |
 | `/tools` | list the tools offered; `/tools off` and `/tools on` |
 | `/compact` | `/compact off` (the default) drops the oldest part of a conversation too long for the model; `/compact auto` has the model summarize it first |

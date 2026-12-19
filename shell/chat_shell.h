@@ -26,6 +26,7 @@ typedef struct {
     int counting;
     markup reply_marks, reasoning_marks;
     int stopped;
+    int help_rows;
     int quiet;
     store *store;
 } shell;

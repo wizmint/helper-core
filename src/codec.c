@@ -443,6 +443,12 @@ static bool get_passages(reader *r, yyjson_val *root, message *m)
     return true;
 }
 
+static bool get_measured(reader *r, yyjson_val *root, message *m)
+{
+    return get_long(r, root, "prompt_tokens", -1, -1, &m->prompt_tokens)
+           && get_bool(r, root, "too_long", false, &m->too_long) && get_bool(r, root, "cut_off", false, &m->cut_off);
+}
+
 static bool decode_fields(reader *r, yyjson_val *root, message *m)
 {
     str ignored;
@@ -455,7 +461,7 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
     case MSG_MODEL_LOADED: return get_u64(r, root, "re", true, &m->re);
     case MSG_MODEL_FAILED:
         return get_u64(r, root, "re", true, &m->re) && get_str(r, root, "reason", false, &m->reason)
-               && get_str(r, root, "run", false, &m->run);
+               && get_str(r, root, "run", false, &m->run) && get_measured(r, root, m);
     case MSG_USER_SAID:
     case MSG_RECALL:
         return get_str(r, root, "run", true, &m->run) && get_str(r, root, "parent", false, &m->parent)
@@ -465,7 +471,7 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
         return get_str(r, root, "run", true, &m->run) && get_u64(r, root, "re", true, &m->re)
                && get_parts(r, root, &m->content) && get_calls(r, root, &m->calls)
                && get_long(r, root, "tokens", -1, -1, &m->tokens) && get_str(r, root, "model", false, &m->model)
-               && get_str(r, root, "adapter", false, &m->adapter);
+               && get_str(r, root, "adapter", false, &m->adapter) && get_measured(r, root, m);
     case MSG_TOOL_FINISHED:
         return get_str(r, root, "run", true, &m->run) && get_u64(r, root, "re", true, &m->re)
                && get_parts(r, root, &m->content) && get_bool(r, root, "ok", true, &m->ok) && get_passages(r, root, m);

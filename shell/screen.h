@@ -13,9 +13,9 @@ extern volatile sig_atomic_t colored;
 
 void use_colors(void);
 
-void repaint_command(const char *line);
-
-void help_entry(const char *name, const char *text);
+int help_entry(const char *name, const char *text);
+int prompt_rows(const char *line);
+void erase_above(int rows, const char *line);
 
 void clear_screen(void);
 

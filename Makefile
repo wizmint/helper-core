@@ -51,9 +51,15 @@ $(BUILD)/platform.o: shell/platform_$(PLATFORM).c shell/platform.h | $(BUILD)
 $(BIN): $(BUILD)/cli.o $(BUILD)/platform.o $(LIB)
 	$(CC) $(SAN) -o $@ $(BUILD)/cli.o $(BUILD)/platform.o $(LIB) -lm
 
-test: $(BIN) $(FAKE)
+PREFIX := $(BUILD)/check_prefix$(EXE)
+
+$(PREFIX): tools/check_prefix.c $(BUILD)/yyjson.o
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(SAN) -o $@ tools/check_prefix.c $(BUILD)/yyjson.o
+
+test: $(BIN) $(FAKE) $(PREFIX)
 	sh tests/run.sh $(BIN)
 	sh tests/shell/run.sh $(FAKE) $(BIN)
+	$(PREFIX) tests/expected/*.txt
 
 check: $(CORE_OBJS)
 	sh tools/check_symbols.sh $(BUILD)
@@ -97,8 +103,8 @@ TIDY ?= clang-tidy
 FORMAT ?= clang-format
 SDK_PATH := $(shell xcrun --show-sdk-path 2>/dev/null)
 TIDY_FLAGS := -std=c11 -Iinclude -Isrc -Ishell -isystem vendor/yyjson -isystem vendor/sqlite -DHELPER_CHAT -DYYJSON_DISABLE_FILE=1 $(if $(SDK_PATH),-isysroot $(SDK_PATH))
-LINT_SRC := $(filter-out shell/platform_windows.c,$(wildcard src/*.c shell/*.c fuzz/*.c))
-FORMAT_SRC := $(wildcard src/*.c src/*.h include/*.h shell/*.c shell/*.h shell/*.cpp fuzz/*.c)
+LINT_SRC := $(filter-out shell/platform_windows.c,$(wildcard src/*.c shell/*.c fuzz/*.c tools/*.c))
+FORMAT_SRC := $(wildcard src/*.c src/*.h include/*.h shell/*.c shell/*.h shell/*.cpp fuzz/*.c tools/*.c)
 
 lint:
 	$(TIDY) --quiet $(LINT_SRC) -- $(TIDY_FLAGS)

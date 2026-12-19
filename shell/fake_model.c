@@ -152,8 +152,10 @@ static void joined(yyjson_mut_doc *d, yyjson_mut_val *parts, yyjson_val *reply, 
 
 generate_status model_generate(helper_model *m, const char *request_json, int max_tokens,
                                const model_sampling *sampling, int think, volatile sig_atomic_t *stop,
-                               generate_progress progress, void *ctx, char **reply, char *err, size_t errlen)
+                               generate_progress progress, void *ctx, char **reply, generate_info *info, char *err,
+                               size_t errlen)
 {
+    *info = (generate_info){ 0, 0, 0 };
     yyjson_doc *req = yyjson_read(request_json, strlen(request_json), 0);
     yyjson_val *rr = yyjson_doc_get_root(req);
     printf("[fake] call: %zu turns, %zu tools, think %d, max_tokens %d, sampling %g %g %ld %g %g\n",
@@ -167,7 +169,8 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         yyjson_val *turns = yyjson_obj_get(rr, "turns"), *last = yyjson_arr_get_last(turns);
         printf("[fake] system ends: %s\n", system != NULL ? system : "");
         const char *text = yyjson_get_str(yyjson_obj_get(yyjson_arr_get_first(yyjson_obj_get(last, "parts")), "text"));
-        printf("[fake] last turn, %s: ", yyjson_get_str(yyjson_obj_get(last, "role")));
+        const char *role = yyjson_get_str(yyjson_obj_get(last, "role"));
+        printf("[fake] last turn, %s: ", role != NULL ? role : "");
         for (int n = 0; text != NULL && *text && n < 200; text++, n++)
             fputs(*text == '\n' ? " | " : (char[]){ *text, '\0' }, stdout);
         putchar('\n');
@@ -180,6 +183,9 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         snprintf(err, errlen, "the fake model has no more replies");
         return GENERATE_FAILED;
     }
+    info->prompt_tokens = yyjson_get_int(yyjson_obj_get(r, "prompt_tokens"));
+    info->too_long = yyjson_get_bool(yyjson_obj_get(r, "too_long"));
+    info->cut_off = yyjson_get_bool(yyjson_obj_get(r, "cut_off"));
     const char *fail = yyjson_get_str(yyjson_obj_get(r, "error"));
     if (fail != NULL) {
         snprintf(err, errlen, "%s", fail);

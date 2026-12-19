@@ -335,9 +335,11 @@ static std::string added(std::string &shown, const std::string &now)
 
 generate_status model_generate(helper_model *m, const char *request_json, int max_tokens,
                                const model_sampling *sampling, int think, volatile sig_atomic_t *stop,
-                               generate_progress progress, void *pctx, char **reply, char *err, size_t errlen)
+                               generate_progress progress, void *pctx, char **reply, generate_info *info, char *err,
+                               size_t errlen)
 {
     *reply = nullptr;
+    *info = generate_info{};
     yyjson_doc *doc = yyjson_read(request_json, std::strlen(request_json), 0);
     if (doc == nullptr) {
         set_err(err, errlen, "the request is not JSON");
@@ -358,8 +360,11 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
             tokens.insert(tokens.end(), t.begin(), t.end());
         }
         int room = (int)llama_n_ctx(m->ctx) - (int)tokens.size();
-        if (room < 16)
+        info->prompt_tokens = (int)tokens.size();
+        if (room < 16) {
+            info->too_long = 1;
             throw std::runtime_error("the conversation does not fit the model's context");
+        }
         if (max_tokens > room)
             max_tokens = room;
 
@@ -435,6 +440,7 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
                 status = GENERATE_STOPPED;
         }
         if (status == GENERATE_DONE) {
+            info->cut_off = n >= max_tokens;
             common_chat_msg msg = session.finish(out);
             *reply = write_reply(msg, n);
             if (*reply == nullptr)

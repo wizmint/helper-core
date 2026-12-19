@@ -64,28 +64,22 @@ void use_colors(void)
     colored = 1;
 }
 
-void repaint_command(const char *line)
+int help_entry(const char *name, const char *text)
 {
-    if (*COMMAND == '\0' || !platform_stdin_is_terminal())
-        return;
-    size_t cols = (size_t)platform_columns();
-    size_t rows = (2 + strlen(line) + cols - 1) / cols;
-    printf("\033[%zuA\r\033[J%s›%s %s%s%s\n", rows ? rows : 1, BOLD, PLAIN, COMMAND, line, PLAIN);
-}
-
-void help_entry(const char *name, const char *text)
-{
+    int lines = 1;
     enum { NAME_WIDTH = 21, LEAST = 24 };
     int cols = platform_columns(), width = cols - NAME_WIDTH - 1;
     int indent = NAME_WIDTH;
-    printf("%s%s%s%s", BOLD, COMMAND, name, PLAIN);
+    printf("%s%s%s", COMMAND, name, PLAIN);
     int used = (int)strlen(name);
     if (width < LEAST) {
         indent = 4;
         width = cols - indent - 1 > LEAST ? cols - indent - 1 : LEAST;
         printf("\n%*s", indent, "");
+        lines++;
     } else if (used >= NAME_WIDTH) {
         printf("\n%*s", indent, "");
+        lines++;
     } else {
         printf("%*s", NAME_WIDTH - used, "");
     }
@@ -114,6 +108,7 @@ void help_entry(const char *name, const char *text)
         }
         if (column > 0 && column + 1 + length > width) {
             printf("%s\n%*s%s", PLAIN, indent, "", COMMAND);
+            lines++;
             column = 0;
         } else if (column > 0) {
             putchar(' ');
@@ -133,6 +128,26 @@ void help_entry(const char *name, const char *text)
         }
     }
     printf("%s\n", PLAIN);
+    return lines;
+}
+
+static int rows_of(const char *line)
+{
+    size_t cols = (size_t)platform_columns();
+    size_t rows = (2 + strlen(line) + cols - 1) / cols;
+    return rows > 0 ? (int)rows : 1;
+}
+
+int prompt_rows(const char *line)
+{
+    return rows_of(line);
+}
+
+void erase_above(int rows, const char *line)
+{
+    if (!clearable || !platform_stdin_is_terminal() || rows <= 0)
+        return;
+    printf("\033[%dA\r\033[J%s›%s %s%s%s\n", rows + rows_of(line), BOLD, PLAIN, YOU, line, PLAIN);
 }
 
 void clear_screen(void)
