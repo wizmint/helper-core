@@ -16,6 +16,7 @@ enum {
     CORE_MAX_TOOLS = 32,
     CORE_MAX_EFFECTS = 64,
     CORE_MAX_RESTORED = 1 << 20,
+    CORE_MAX_PASSAGES = 64,
 };
 
 typedef enum { PART_TEXT, PART_REASONING, PART_IMAGE, PART_FILE } part_kind;
@@ -31,11 +32,28 @@ typedef struct {
 } parts;
 
 typedef struct {
+    str query;
+    const str *terms;
+    size_t nterms;
+    long before;
+    long limit;
+} recall_args;
+
+typedef struct {
     str id;
     str name;
     str args;
     bool args_ok;
+    const recall_args *recall;
 } tool_call;
+
+typedef struct {
+    long seq;
+    str role;
+    str day;
+    str text;
+    bool match;
+} passage;
 
 typedef struct {
     const tool_call *at;
@@ -71,6 +89,7 @@ struct turn {
     str adapter;
     long tokens;
     long seq;
+    bool unsearchable;
 };
 
 enum {
@@ -241,6 +260,9 @@ typedef struct {
     size_t nregistry;
     const turn *restored;
     size_t nrestored;
+    const passage *passages;
+    size_t npassages;
+    bool has_passages;
     str summary;
     long first;
     str logged;

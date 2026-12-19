@@ -9,7 +9,7 @@
 #include "platform.h"
 #include "sqlite3.h"
 
-enum { STORE_VERSION = 1, PASSAGES = 6, PASSAGE_BYTES = 500, QUERY_WORDS = 16 };
+enum { STORE_VERSION = 1 };
 
 struct store {
     sqlite3 *db;
@@ -123,11 +123,11 @@ static char *spoken_text(yyjson_val *turn)
     return text;
 }
 
-int store_save_turn(store *s, const char *run, long seq, yyjson_val *turn, int64_t at)
+int store_save_turn(store *s, const char *run, long seq, yyjson_val *turn, int searchable, int64_t at)
 {
     if (!ready(s) || turn == NULL)
         return 0;
-    char *json = yyjson_val_write(turn, 0, NULL), *text = spoken_text(turn);
+    char *json = yyjson_val_write(turn, 0, NULL), *text = searchable ? spoken_text(turn) : calloc(1, 1);
     sqlite3_stmt *st = NULL;
     int ok = json != NULL && text != NULL
              && sqlite3_prepare_v2(
@@ -171,7 +171,8 @@ char *store_restore_message(store *s, const char *run)
 {
     sqlite3_stmt *st = NULL;
     if (s == NULL || s->db == NULL
-        || sqlite3_prepare_v2(s->db, "SELECT turn FROM turns WHERE run = ? ORDER BY seq", -1, &st, NULL) != SQLITE_OK)
+        || sqlite3_prepare_v2(s->db, "SELECT turn, seq FROM turns WHERE run = ? ORDER BY seq", -1, &st, NULL)
+               != SQLITE_OK)
         return NULL;
     sqlite3_bind_text(st, 1, run, -1, SQLITE_STATIC);
     yyjson_mut_val *root;
@@ -182,8 +183,13 @@ char *store_restore_message(store *s, const char *run)
     while (sqlite3_step(st) == SQLITE_ROW) {
         const char *json = (const char *)sqlite3_column_text(st, 0);
         yyjson_doc *t = json != NULL ? yyjson_read(json, strlen(json), 0) : NULL;
-        if (t != NULL && yyjson_mut_arr_add_val(turns, yyjson_val_mut_copy(d, yyjson_doc_get_root(t))))
-            n++;
+        yyjson_mut_val *copy = t != NULL ? yyjson_val_mut_copy(d, yyjson_doc_get_root(t)) : NULL;
+        if (copy != NULL && yyjson_mut_is_obj(copy)) {
+            yyjson_mut_obj_remove_key(copy, "seq");
+            yyjson_mut_obj_add_sint(d, copy, "seq", sqlite3_column_int64(st, 1));
+            if (yyjson_mut_arr_add_val(turns, copy))
+                n++;
+        }
         yyjson_doc_free(t);
     }
     sqlite3_finalize(st);
@@ -245,127 +251,104 @@ int store_delete(store *s, const char *run)
     return ok;
 }
 
-static int stop_word(const char *w, size_t n)
-{
-    static const char *const words[] = {
-        "a",     "about", "an",       "and",    "are",     "as",     "at",    "be",   "but",  "by",
-        "can",   "could", "did",      "do",     "does",    "for",    "from",  "had",  "has",  "have",
-        "how",   "i",     "if",       "in",     "is",      "it",     "its",   "me",   "my",   "of",
-        "on",    "or",    "our",      "so",     "that",    "the",    "their", "them", "then", "there",
-        "these", "they",  "this",     "to",     "was",     "we",     "were",  "what", "when", "where",
-        "which", "who",   "why",      "will",   "with",    "would",  "you",   "your", "tell", "said",
-        "say",   "again", "remember", "recall", "earlier", "before", "ever",  "any",  "know", "mentioned",
-    };
-    for (size_t i = 0; i < sizeof words / sizeof *words; i++)
-        if (strlen(words[i]) == n && strncmp(words[i], w, n) == 0)
-            return 1;
-    return 0;
-}
-
-static int word_byte(unsigned char c)
-{
-    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c >= 0x80;
-}
-
-static size_t query_of(const char *question, int skip_common, char *out, size_t outlen)
-{
-    size_t used = 0, words = 0;
-    char word[128];
-    for (const char *p = question; *p && words < QUERY_WORDS;) {
-        size_t n = 0;
-        while (*p) {
-            unsigned char c = (unsigned char)*p;
-            if (c >= 'A' && c <= 'Z')
-                c = (unsigned char)(c - 'A' + 'a');
-            if (!word_byte(c))
-                break;
-            if (n + 1 < sizeof word)
-                word[n++] = (char)c;
-            p++;
-        }
-        word[n] = '\0';
-        if (n == 0) {
-            p++;
-            continue;
-        }
-        if (skip_common && stop_word(word, n))
-            continue;
-        int k = snprintf(out + used, outlen - used, "%s\"%s\"", words > 0 ? " OR " : "", word);
-        if (k < 0 || (size_t)k >= outlen - used)
-            break;
-        used += (size_t)k;
-        words++;
-    }
-    return words;
-}
-
-static size_t cut_utf8(const char *text, size_t max)
-{
-    size_t n = strlen(text);
-    if (n <= max)
-        return n;
-    while (max > 0 && ((unsigned char)text[max] & 0xC0) == 0x80)
-        max--;
-    return max;
-}
-
 static void day_of(int64_t at, char *out, size_t n)
 {
     struct tm tm;
     if (!platform_local_time((time_t)at, &tm) || strftime(out, n, "%Y-%m-%d", &tm) == 0)
-        snprintf(out, n, "an earlier day");
+        out[0] = '\0';
 }
 
-int store_recall(store *s, const char *run, const char *query, long before, char *out, size_t outlen)
+static int listed(yyjson_mut_val *arr, int64_t seq)
 {
-    char match[2048];
-    if (s == NULL) {
-        snprintf(out, outlen, "the conversation is not being kept, so there is nothing to search");
+    size_t i, max;
+    yyjson_mut_val *v;
+    yyjson_mut_arr_foreach(arr, i, max, v) if (yyjson_mut_get_sint(yyjson_mut_obj_get(v, "seq")) == seq) return 1;
+    return 0;
+}
+
+static void add_row(yyjson_mut_doc *d, yyjson_mut_val *arr, sqlite3_stmt *st, int match)
+{
+    char day[32];
+    day_of(sqlite3_column_int64(st, 3), day, sizeof day);
+    yyjson_mut_val *o = yyjson_mut_arr_add_obj(d, arr);
+    yyjson_mut_obj_add_sint(d, o, "seq", sqlite3_column_int64(st, 0));
+    yyjson_mut_obj_add_strcpy(d, o, "role", (const char *)sqlite3_column_text(st, 1));
+    yyjson_mut_obj_add_strcpy(d, o, "day", day);
+    yyjson_mut_obj_add_strcpy(d, o, "text", (const char *)sqlite3_column_text(st, 2));
+    yyjson_mut_obj_add_bool(d, o, "match", match);
+}
+
+int store_search(store *s, const char *run, yyjson_val *terms, long before, long limit, yyjson_mut_doc *d,
+                 yyjson_mut_val *passages)
+{
+    if (s == NULL)
         return 0;
-    }
-    if (s->db == NULL) {
-        snprintf(out, outlen, "Nothing earlier in this conversation matches the question.");
+    if (s->db == NULL || yyjson_arr_size(terms) == 0 || before <= 0)
         return 1;
-    }
-    if (query_of(query, 1, match, sizeof match) == 0 && query_of(query, 0, match, sizeof match) == 0) {
-        snprintf(out, outlen, "the question has no words to search for");
-        return 0;
-    }
-    sqlite3_stmt *st = NULL;
-    if (sqlite3_prepare_v2(s->db,
-                           "SELECT t.role, t.text, t.at FROM turns_text JOIN turns t ON t.rowid = turns_text.rowid"
-                           " WHERE turns_text MATCH ? AND t.run = ? AND t.seq < ?"
-                           " ORDER BY bm25(turns_text) LIMIT ?",
-                           -1, &st, NULL)
-        != SQLITE_OK) {
-        snprintf(out, outlen, "the search failed: %s", sqlite3_errmsg(s->db));
-        return 0;
-    }
-    sqlite3_bind_text(st, 1, match, -1, SQLITE_STATIC);
-    sqlite3_bind_text(st, 2, run, -1, SQLITE_STATIC);
-    sqlite3_bind_int64(st, 3, before);
-    sqlite3_bind_int(st, 4, PASSAGES);
-    size_t used = (size_t)snprintf(out, outlen, "Passages from earlier in this conversation, best match first:");
-    int found = 0;
-    while (sqlite3_step(st) == SQLITE_ROW && used < outlen) {
-        const char *role = (const char *)sqlite3_column_text(st, 0), *text = (const char *)sqlite3_column_text(st, 1);
-        char day[32];
-        day_of(sqlite3_column_int64(st, 2), day, sizeof day);
-        size_t keep = cut_utf8(text != NULL ? text : "", PASSAGE_BYTES);
-        int k = snprintf(out + used, outlen - used, "\n- On %s the %s said: %.*s%s", day,
-                         role != NULL && strcmp(role, "user") == 0 ? "user" : "assistant", (int)keep,
-                         text != NULL ? text : "", text != NULL && text[keep] != '\0' ? "…" : "");
-        if (k < 0 || (size_t)k >= outlen - used) {
-            out[used] = '\0';
-            break;
+    char *match = NULL;
+    size_t n = 0, i, max;
+    yyjson_val *t;
+    yyjson_arr_foreach (terms, i, max, t) {
+        const char *w = yyjson_get_str(t);
+        size_t k = w != NULL ? strlen(w) : 0, extra = 0;
+        for (size_t j = 0; j < k; j++)
+            extra += w[j] == '"';
+        char *bigger = k > 0 ? realloc(match, n + k + extra + 7) : NULL;
+        if (bigger == NULL)
+            continue;
+        match = bigger;
+        if (n > 0) {
+            memcpy(match + n, " OR ", 4);
+            n += 4;
         }
-        used += (size_t)k;
-        found++;
+        match[n++] = '"';
+        for (size_t j = 0; j < k; j++) {
+            if (w[j] == '"')
+                match[n++] = '"';
+            match[n++] = w[j];
+        }
+        match[n++] = '"';
+        match[n] = '\0';
+    }
+    if (match == NULL)
+        return 1;
+    sqlite3_stmt *st = NULL, *near = NULL;
+    int ok = sqlite3_prepare_v2(
+                 s->db,
+                 "SELECT t.seq, t.role, t.text, t.at FROM turns_text JOIN turns t ON t.rowid = turns_text.rowid"
+                 " WHERE turns_text MATCH ? AND t.run = ? AND t.seq < ? ORDER BY bm25(turns_text) LIMIT ?",
+                 -1, &st, NULL)
+                 == SQLITE_OK
+             && sqlite3_prepare_v2(s->db,
+                                   "SELECT seq, role, text, at FROM turns WHERE run = ? AND seq IN (?, ?) AND seq < ?"
+                                   " AND text != '' ORDER BY seq",
+                                   -1, &near, NULL)
+                    == SQLITE_OK;
+    if (ok) {
+        sqlite3_bind_text(st, 1, match, -1, SQLITE_STATIC);
+        sqlite3_bind_text(st, 2, run, -1, SQLITE_STATIC);
+        sqlite3_bind_int64(st, 3, before);
+        sqlite3_bind_int64(st, 4, limit);
+        while (sqlite3_step(st) == SQLITE_ROW)
+            if (!listed(passages, sqlite3_column_int64(st, 0)))
+                add_row(d, passages, st, 1);
+        size_t found = yyjson_mut_arr_size(passages);
+        for (size_t k = 0; k < found; k++) {
+            int64_t seq = yyjson_mut_get_sint(yyjson_mut_obj_get(yyjson_mut_arr_get(passages, k), "seq"));
+            sqlite3_reset(near);
+            sqlite3_bind_text(near, 1, run, -1, SQLITE_STATIC);
+            sqlite3_bind_int64(near, 2, seq - 1);
+            sqlite3_bind_int64(near, 3, seq + 1);
+            sqlite3_bind_int64(near, 4, before);
+            while (sqlite3_step(near) == SQLITE_ROW)
+                if (!listed(passages, sqlite3_column_int64(near, 0)))
+                    add_row(d, passages, near, 0);
+        }
     }
     sqlite3_finalize(st);
-    if (found == 0)
-        snprintf(out, outlen, "Nothing earlier in this conversation matches the question.");
-    return 1;
+    sqlite3_finalize(near);
+    free(match);
+    return ok;
 }
 
 int store_count(store *s, const char *run, long *messages, int64_t *since)

@@ -7,22 +7,21 @@
 
 [1m›[0m [38;5;75m[0m[fake] call: 1 turns, 0 tools, think 0, max_tokens 256, sampling 0.8 0.95 40 0.05 0
 [fake] system ends: You help.
-[fake] last turn, user: My name is Fiona. word word word word word word word word word word word word wo
+[fake] last turn, user: My name is Fiona. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word wo
 A1
 
 [1m›[0m [38;5;75m[0m[fake] call: 3 turns, 0 tools, think 0, max_tokens 256, sampling 0.8 0.95 40 0.05 0
 [fake] system ends: You help.
-[fake] last turn, user: I live in Leipzig. word word word word word word word word word word word word w
+[fake] last turn, user: I live in Leipzig. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word w
 A2
 
 [1m›[0m [38;5;75m[0m[2msummarizing the earlier conversation so that it fits[0m
 [fake] call: 1 turns, 0 tools, think 0, max_tokens 95, sampling 0.8 0.95 40 0.05 0
 [fake] system ends: You summarize conversations. Write a short summary of the conversation you are given that keeps every fact the user may ask about later: names, numbers, dates, places, decisions, and what was asked and answered. If an earlier summary is given, merge it in. Write only the summary, in plain sentences.
-[fake] last turn, user: The conversation:
-User: My name is Fiona. word word word word word word word wor
+[fake] last turn, user: The conversation: | User: My name is Fiona. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word wor
 [fake] call: 1 turns, 0 tools, think 0, max_tokens 256, sampling 0.8 0.95 40 0.05 0
 [fake] system ends: The user is Fiona and lives in Leipzig.
-[fake] last turn, user: Third. word word word word word word word word word word word word word word wor
+[fake] last turn, user: Third. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word wor
 A3
 
 [1m›[0m [38;5;75m[0m

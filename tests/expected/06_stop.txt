@@ -19,7 +19,7 @@
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"stop","run":"r1","now":2001}}
 > {"v":1,"kind":"cancel","run":"r1","ids":[3]}
 > {"v":1,"kind":"show","run":"r1","event":"stopped"}
-> {"v":1,"kind":"save_turn","run":"r1","seq":1,"turn":{"role":"assistant","parts":[{"type":"text","text":"(the user stopped this reply)"}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":1,"searchable":false,"turn":{"role":"assistant","parts":[{"type":"text","text":"(the user stopped this reply)"}]}}
 < {"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Once upon a time"}],"now":2002}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Once upon a time"}],"now":2002}}
 # Stopping an idle run does nothing.

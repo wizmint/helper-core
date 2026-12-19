@@ -405,11 +405,41 @@ static bool get_restored(reader *r, yyjson_val *root, message *m)
         at[i] = (turn){ .kind = (turn_kind)kind };
         if (!get_parts(r, v, &at[i].content) || !get_calls(r, v, &at[i].calls)
             || !get_str(r, v, "call", kind == TURN_TOOL, &at[i].call_id) || !get_str(r, v, "model", false, &at[i].model)
-            || !get_str(r, v, "adapter", false, &at[i].adapter) || !get_long(r, v, "tokens", -1, -1, &at[i].tokens))
+            || !get_str(r, v, "adapter", false, &at[i].adapter) || !get_long(r, v, "tokens", -1, -1, &at[i].tokens)
+            || !get_long(r, v, "seq", -1, -1, &at[i].seq))
             return fail(r, "turns");
     }
     m->restored = at;
     m->nrestored = count;
+    return true;
+}
+
+static bool get_passages(reader *r, yyjson_val *root, message *m)
+{
+    bool ok;
+    yyjson_val *arr = get_arr(r, root, "passages", &ok);
+    m->has_passages = arr != NULL;
+    m->npassages = 0;
+    if (!ok)
+        return false;
+    size_t count = arr != NULL ? yyjson_arr_size(arr) : 0;
+    if (count > CORE_MAX_PASSAGES)
+        return fail(r, "passages (more than the core takes)");
+    if (count == 0)
+        return true;
+    passage *at = alloc_items(r, count, sizeof *at);
+    if (at == NULL)
+        return fail(r, "passages");
+    size_t i, max;
+    yyjson_val *v;
+    yyjson_arr_foreach (arr, i, max, v) {
+        if (!yyjson_is_obj(v) || !get_long(r, v, "seq", 0, 0, &at[i].seq) || !get_str(r, v, "role", true, &at[i].role)
+            || !get_str(r, v, "day", false, &at[i].day) || !get_str(r, v, "text", false, &at[i].text)
+            || !get_bool(r, v, "match", false, &at[i].match))
+            return fail(r, "passages");
+    }
+    m->passages = at;
+    m->npassages = count;
     return true;
 }
 
@@ -438,7 +468,7 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
                && get_str(r, root, "adapter", false, &m->adapter);
     case MSG_TOOL_FINISHED:
         return get_str(r, root, "run", true, &m->run) && get_u64(r, root, "re", true, &m->re)
-               && get_parts(r, root, &m->content) && get_bool(r, root, "ok", true, &m->ok);
+               && get_parts(r, root, &m->content) && get_bool(r, root, "ok", true, &m->ok) && get_passages(r, root, m);
     case MSG_STOP:
     case MSG_END_RUN:
     case MSG_FORGET:
@@ -590,12 +620,27 @@ static yyjson_mut_val *write_parts(yyjson_mut_doc *d, parts p)
     return arr;
 }
 
+static yyjson_mut_val *write_recall(yyjson_mut_doc *d, const recall_args *a)
+{
+    yyjson_mut_val *o = yyjson_mut_obj(d), *terms = yyjson_mut_arr(d);
+    add_str(d, o, "query", a->query);
+    for (size_t i = 0; i < a->nterms; i++)
+        yyjson_mut_arr_add_val(terms, jstr(d, a->terms[i]));
+    yyjson_mut_obj_add_val(d, o, "terms", terms);
+    yyjson_mut_obj_add_sint(d, o, "before", a->before);
+    yyjson_mut_obj_add_sint(d, o, "limit", a->limit);
+    return o;
+}
+
 static yyjson_mut_val *write_call(yyjson_mut_doc *d, const tool_call *c)
 {
     yyjson_mut_val *o = yyjson_mut_obj(d);
     add_str(d, o, "id", c->id);
     add_str(d, o, "name", c->name);
-    yyjson_mut_obj_add_val(d, o, "args", c->args_ok ? yyjson_mut_rawn(d, c->args.p, c->args.n) : jstr(d, c->args));
+    yyjson_mut_obj_add_val(d, o, "args",
+                           c->recall != NULL ? write_recall(d, c->recall)
+                           : c->args_ok      ? yyjson_mut_rawn(d, c->args.p, c->args.n)
+                                             : jstr(d, c->args));
     return o;
 }
 
@@ -759,6 +804,8 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
     case EFFECT_CLEAR_CACHE: yyjson_mut_obj_add_int(d, o, "slot", e->slot); break;
     case EFFECT_SAVE_TURN:
         yyjson_mut_obj_add_sint(d, o, "seq", e->last->seq);
+        if (e->last->unsearchable)
+            yyjson_mut_obj_add_bool(d, o, "searchable", false);
         yyjson_mut_obj_add_val(d, o, "turn", write_turn(d, e->last));
         break;
     case EFFECT_SAVE_SUMMARY:

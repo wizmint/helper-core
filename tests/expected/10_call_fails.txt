@@ -19,7 +19,7 @@
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_failed","run":"r1","re":3,"reason":"the conversation does not fit the model's context","now":2001}}
 > {"v":1,"kind":"show","run":"r1","event":"error","reason":"the model failed: the conversation does not fit the model's context"}
 > {"v":1,"kind":"show","run":"r1","event":"done"}
-> {"v":1,"kind":"save_turn","run":"r1","seq":1,"turn":{"role":"assistant","parts":[{"type":"text","text":"(this reply failed)"}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":1,"searchable":false,"turn":{"role":"assistant","parts":[{"type":"text","text":"(this reply failed)"}]}}
 < {"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"too late"}],"now":2002}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"too late"}],"now":2002}}
 # A second failure for the same call, or one for a call never made, changes nothing.

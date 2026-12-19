@@ -301,15 +301,37 @@ static void call(shell *sh, yyjson_val *effect)
     push(&sh->q, finish(d, root));
 }
 
+static void recall(shell *sh, yyjson_val *effect)
+{
+    yyjson_val *a = yyjson_obj_get(yyjson_obj_get(effect, "call"), "args");
+    yyjson_mut_val *root;
+    yyjson_mut_doc *d = message("tool_finished", &root);
+    yyjson_mut_obj_add_strcpy(d, root, "run", str_of(effect, "run"));
+    yyjson_mut_obj_add_uint(d, root, "re", id_of(effect));
+    yyjson_mut_val *passages = yyjson_mut_arr(d);
+    int ok = store_search(sh->store, str_of(effect, "run"), yyjson_obj_get(a, "terms"),
+                          (long)yyjson_get_sint(yyjson_obj_get(a, "before")),
+                          (long)yyjson_get_sint(yyjson_obj_get(a, "limit")), d, passages);
+    if (ok)
+        yyjson_mut_obj_add_val(d, root, "passages", passages);
+    else
+        add_text_parts(d, root,
+                       sh->store == NULL ? "the conversation is not being kept, so there is nothing to search"
+                                         : "the search failed");
+    yyjson_mut_obj_add_bool(d, root, "ok", ok);
+    push(&sh->q, finish(d, root));
+}
+
 static void tool(shell *sh, yyjson_val *effect)
 {
-    yyjson_val *c = yyjson_obj_get(effect, "call"), *a = yyjson_obj_get(c, "args");
-    char *args = yyjson_val_write(a, 0, NULL);
-    char out[8192];
-    int ok = strcmp(str_of(c, "name"), "recall") == 0
-                 ? store_recall(sh->store, str_of(effect, "run"), str_of(a, "query"),
-                                (long)yyjson_get_sint(yyjson_obj_get(a, "before")), out, sizeof out)
-                 : tool_run(str_of(c, "name"), args != NULL ? args : "{}", out, sizeof out);
+    yyjson_val *c = yyjson_obj_get(effect, "call");
+    if (strcmp(str_of(c, "name"), "recall") == 0) {
+        recall(sh, effect);
+        return;
+    }
+    char *args = yyjson_val_write(yyjson_obj_get(c, "args"), 0, NULL);
+    char out[1024];
+    int ok = tool_run(str_of(c, "name"), args != NULL ? args : "{}", out, sizeof out);
     free(args);
     if (ok < 0)
         snprintf(out, sizeof out, "this shell has no tool called %s", str_of(c, "name"));
@@ -405,7 +427,8 @@ static int deliver(shell *sh, helper_core *core, char *msg)
         } else if (strcmp(kind, "save_turn") == 0) {
             if (sh->store != NULL
                 && !store_save_turn(sh->store, str_of(e, "run"), (long)yyjson_get_sint(yyjson_obj_get(e, "seq")),
-                                    yyjson_obj_get(e, "turn"), (int64_t)time(NULL)))
+                                    yyjson_obj_get(e, "turn"), !yyjson_is_false(yyjson_obj_get(e, "searchable")),
+                                    (int64_t)time(NULL)))
                 fprintf(stderr, "helper: could not save the conversation\n");
         } else if (strcmp(kind, "save_summary") == 0) {
             if (sh->store != NULL

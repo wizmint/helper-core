@@ -123,8 +123,9 @@ static int recall_command(shell *sh, helper_core *core, char *line)
         }
         if (platform_local_time((time_t)since, &tm))
             strftime(day, sizeof day, "%Y-%m-%d", &tm);
-        printf("%srecall searches %ld earlier message%s, from %s. Ask with %s/recall what is my name?%s\n", NOTE,
-               messages, messages == 1 ? "" : "s", day, COMMAND, PLAIN);
+        printf("%s%ld message%s kept, from %s; recall searches those the model no longer sees. Ask with "
+               "%s/recall what is my name?%s\n",
+               NOTE, messages, messages == 1 ? " is" : "s are", day, COMMAND, PLAIN);
         return 1;
     }
     yyjson_mut_val *root;

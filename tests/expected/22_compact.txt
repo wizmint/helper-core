@@ -96,7 +96,7 @@
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"stop","run":"r1","now":2014}}
 > {"v":1,"kind":"cancel","run":"r1","ids":[11]}
 > {"v":1,"kind":"show","run":"r1","event":"stopped"}
-> {"v":1,"kind":"save_turn","run":"r1","seq":11,"turn":{"role":"assistant","parts":[{"type":"text","text":"(the user stopped this reply)"}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":11,"searchable":false,"turn":{"role":"assistant","parts":[{"type":"text","text":"(the user stopped this reply)"}]}}
 < {"v":1,"kind":"model_replied","run":"r1","re":11,"parts":[{"type":"text","text":"too late"}],"tokens":3,"now":2015}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":11,"parts":[{"type":"text","text":"too late"}],"tokens":3,"now":2015}}
 < {"v":1,"kind":"compact","state":"off","now":2016}

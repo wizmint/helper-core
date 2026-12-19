@@ -37,6 +37,20 @@ static parts copy_parts(copier *c, parts p)
     return (parts){ at, p.n };
 }
 
+static const recall_args *copy_recall(copier *c, const recall_args *a)
+{
+    if (a == NULL)
+        return NULL;
+    recall_args *out = alloc(c, 1, sizeof *out);
+    str *terms = alloc(c, a->nterms, sizeof *terms);
+    if (out == NULL)
+        return NULL;
+    for (size_t i = 0; terms != NULL && i < a->nterms; i++)
+        terms[i] = text(c, a->terms[i]);
+    *out = (recall_args){ text(c, a->query), terms, terms != NULL ? a->nterms : 0, a->before, a->limit };
+    return out;
+}
+
 static tool_calls copy_calls(copier *c, tool_calls calls)
 {
     tool_call *at = alloc(c, calls.n, sizeof *at);
@@ -44,7 +58,7 @@ static tool_calls copy_calls(copier *c, tool_calls calls)
         return (tool_calls){ NULL, 0 };
     for (size_t i = 0; i < calls.n; i++)
         at[i] = (tool_call){ text(c, calls.at[i].id), text(c, calls.at[i].name), text(c, calls.at[i].args),
-                             calls.at[i].args_ok };
+                             calls.at[i].args_ok, copy_recall(c, calls.at[i].recall) };
     return (tool_calls){ at, calls.n };
 }
 
@@ -78,7 +92,8 @@ static void copy_turns(copier *c, const run *in, run *out)
                       .model = text(c, t->model),
                       .adapter = text(c, t->adapter),
                       .tokens = t->tokens,
-                      .seq = t->seq };
+                      .seq = t->seq,
+                      .unsearchable = t->unsearchable };
         if (t == in->forgotten)
             out->forgotten = nt;
         if (newer != NULL)

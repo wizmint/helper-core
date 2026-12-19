@@ -165,6 +165,13 @@ static turn *add_turn(step *st, run *r, turn_kind kind)
     return t;
 }
 
+static void placeholder(step *st, run *r, str text)
+{
+    turn *t = add_turn(st, r, TURN_ASSISTANT);
+    t->content = one_text(st, text);
+    t->unsearchable = true;
+}
+
 static run *find_run(core_state *s, str id)
 {
     for (size_t i = 0; i < s->nruns; i++)
@@ -242,7 +249,7 @@ static const turn *view_start(const core_state *s, const run *r)
     return oldest_user != NULL ? oldest_user : start;
 }
 
-static long fit_context(step *st, run *r, const turn **from)
+static long fit_context(step *st, run *r, const turn **from, bool apply)
 {
     long budget = turns_budget(st, r);
     const turn *start = view_start(st->s, r);
@@ -278,7 +285,8 @@ static long fit_context(step *st, run *r, const turn **from)
         while (cut > 0 && list[cut]->kind != TURN_USER)
             cut--;
     }
-    r->first = list[cut];
+    if (apply)
+        r->first = list[cut];
     *from = list[cut];
     total = 0;
     for (size_t j = cut; j < n; j++)
@@ -310,7 +318,7 @@ static void call_model(step *st, run *r)
     const profile *p = &st->s->profile;
     const turn *from, *was = r->first;
     bool may_summarize = st->s->compact_auto && st->s->memory < 0 && r->forgotten == NULL;
-    long tokens = fit_context(st, r, &from), room = turns_budget(st, r);
+    long tokens = fit_context(st, r, &from, true), room = turns_budget(st, r);
     if (may_summarize && was != NULL && r->first != was) {
         summarize(st, r, was);
         return;
@@ -320,7 +328,7 @@ static void call_model(step *st, run *r)
         str why = said(st, STR("this is too long for the model's context: about "), digits_of(a, (uint64_t)tokens));
         why = said(st, why, STR(" tokens, and there is room for "));
         why = said(st, why, room > 0 ? digits_of(b, (uint64_t)room) : STR("none"));
-        add_turn(st, r, TURN_ASSISTANT)->content = one_text(st, STR("(not sent: too long for the model's context)"));
+        placeholder(st, r, STR("(not sent: too long for the model's context)"));
         end_turn(st, r, why);
         return;
     }
@@ -588,7 +596,7 @@ static run *open_run(step *st, const message *m)
     return r;
 }
 
-static run *begin_turn(step *st, const message *m)
+static run *begin_turn(step *st, const message *m, turn **added)
 {
     if (st->s->model != MODEL_READY) {
         show(st, m->run, SHOW_ERROR, STR("no model is loaded yet"));
@@ -604,6 +612,8 @@ static run *begin_turn(step *st, const message *m)
     turn *t = add_turn(st, r, TURN_USER);
     t->content = keep_parts(st, m->content);
     t->tokens = m->tokens;
+    if (added != NULL)
+        *added = t;
     r->think = m->think;
     r->rounds = 0;
     r->repeats = 0;
@@ -613,36 +623,75 @@ static run *begin_turn(step *st, const message *m)
 
 static void on_user_said(step *st, const message *m)
 {
-    run *r = begin_turn(st, m);
+    run *r = begin_turn(st, m, NULL);
     if (r != NULL)
         call_model(st, r);
 }
 
-static str json_quoted(step *st, str s)
+enum { RECALL_TERMS = 16, RECALL_LIMIT = 6, RECALL_LEAST_BYTES = 400, RECALL_MOST_BYTES = 8000 };
+
+static bool common_word(str w)
 {
-    static const char hex[] = "0123456789abcdef";
-    size_t n = 2;
-    for (size_t i = 0; i < s.n; i++)
-        n += s.p[i] == '"' || s.p[i] == '\\' ? 2 : (unsigned char)s.p[i] < 0x20 ? 6 : 1;
-    char *p = keep_alloc(st, 1, n), *at = p;
-    if (p == NULL)
-        return STR("\"\"");
-    *at++ = '"';
-    for (size_t i = 0; i < s.n; i++) {
-        unsigned char c = (unsigned char)s.p[i];
-        if (c == '"' || c == '\\') {
-            *at++ = '\\';
-            *at++ = (char)c;
-        } else if (c < 0x20) {
-            at = put(at, STR("\\u00"));
-            *at++ = hex[c >> 4];
-            *at++ = hex[c & 15];
-        } else {
-            *at++ = (char)c;
+    static const char *const words[] = {
+        "a",    "about",   "again",     "an",    "and",  "any",   "are",   "as",      "at",     "be",       "before",
+        "but",  "by",      "can",       "could", "did",  "do",    "does",  "earlier", "ever",   "for",      "from",
+        "had",  "has",     "have",      "how",   "i",    "if",    "in",    "is",      "it",     "its",      "know",
+        "me",   "mention", "mentioned", "my",    "of",   "on",    "or",    "our",     "recall", "remember", "said",
+        "say",  "so",      "tell",      "than",  "that", "the",   "their", "them",    "then",   "there",    "these",
+        "they", "this",    "to",        "told",  "was",  "we",    "were",  "what",    "when",   "where",    "which",
+        "who",  "whom",    "why",       "will",  "with", "would", "you",   "your",
+    };
+    for (size_t i = 0; i < sizeof words / sizeof *words; i++)
+        if (str_eq(w, (str){ words[i], strlen(words[i]) }))
+            return true;
+    return false;
+}
+
+static char lower(char c)
+{
+    if (c >= 'A' && c <= 'Z')
+        c = (char)(c + ('a' - 'A'));
+    return c;
+}
+
+static bool word_byte(unsigned char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c >= 0x80;
+}
+
+static size_t search_terms(step *st, str question, bool skip_common, str *out)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < question.n && n < RECALL_TERMS;) {
+        size_t start = i;
+        while (i < question.n && word_byte((unsigned char)question.p[i]))
+            i++;
+        if (i == start) {
+            i++;
+            continue;
         }
+        char *w = arena_alloc(st->mem.scratch, i - start);
+        if (w == NULL) {
+            st->failed = true;
+            return n;
+        }
+        for (size_t k = start; k < i; k++) {
+            w[k - start] = lower(question.p[k]);
+        }
+        str word = { w, i - start };
+        bool seen = false;
+        for (size_t k = 0; k < n; k++)
+            seen = seen || str_eq(out[k], word);
+        if (!seen && !(skip_common && common_word(word)))
+            out[n++] = keep(st, word);
     }
-    *at++ = '"';
-    return (str){ p, n };
+    return n;
+}
+
+static long recall_bytes(const step *st, const run *r)
+{
+    long bytes = turns_budget(st, r) / 5 * 4;
+    return bytes < RECALL_LEAST_BYTES ? RECALL_LEAST_BYTES : bytes > RECALL_MOST_BYTES ? RECALL_MOST_BYTES : bytes;
 }
 
 static void on_recall(step *st, const message *m)
@@ -654,17 +703,28 @@ static void on_recall(step *st, const message *m)
         show(st, m->run, SHOW_ERROR, STR("recall takes a question"));
         return;
     }
-    run *r = begin_turn(st, m);
+    turn *asked = NULL;
+    run *r = begin_turn(st, m, &asked);
     if (r == NULL)
         return;
-    char digits[21];
-    str args = concat(st, concat(st, STR("{\"query\":"), json_quoted(st, question)), STR(",\"before\":"));
-    args = concat(st, concat(st, args, digits_of(digits, (uint64_t)r->last->seq)), STR("}"));
+    asked->unsearchable = true;
+    const turn *seen;
+    (void)fit_context(st, r, &seen, false);
+    recall_args *a = keep_alloc(st, 1, sizeof *a);
+    str *terms = keep_alloc(st, RECALL_TERMS, sizeof *terms);
     tool_call *c = keep_alloc(st, 1, sizeof *c);
-    if (c == NULL)
+    if (a == NULL || terms == NULL || c == NULL)
         return;
+    size_t nterms = search_terms(st, question, true, terms);
+    if (nterms == 0)
+        nterms = search_terms(st, question, false, terms);
+    *a = (recall_args){ .query = r->last->content.n ? r->last->content.at[0].text : question,
+                        .terms = terms,
+                        .nterms = nterms,
+                        .before = seen != NULL ? seen->seq : r->last->seq,
+                        .limit = RECALL_LIMIT };
     *c = (tool_call){
-        .id = numbered(st, STR("call_"), new_id(st)), .name = STR("recall"), .args = args, .args_ok = true
+        .id = numbered(st, STR("call_"), new_id(st)), .name = STR("recall"), .args_ok = true, .recall = a
     };
     add_turn(st, r, TURN_ASSISTANT)->calls = (tool_calls){ c, 1 };
     pending_call *pc = &r->calls[0];
@@ -675,6 +735,104 @@ static void on_recall(step *st, const message *m)
     e->id = pc->effect;
     e->call = *c;
     show(st, r->id, SHOW_TOOL_STARTED, c->name);
+}
+
+static bool term_at(str text, size_t i, str term)
+{
+    size_t n = term.n < 5 ? term.n : 5;
+    if (i + n > text.n)
+        return false;
+    for (size_t k = 0; k < n; k++) {
+        if (lower(text.p[i + k]) != term.p[k])
+            return false;
+    }
+    return true;
+}
+
+static size_t utf8_start(str text, size_t i)
+{
+    while (i > 0 && i < text.n && ((unsigned char)text.p[i] & 0xC0) == 0x80)
+        i--;
+    return i;
+}
+
+static str excerpt(step *st, str text, const recall_args *a, size_t room)
+{
+    if (text.n <= room)
+        return text;
+    size_t hit = 0;
+    bool found = false;
+    for (size_t i = 0; a != NULL && i < text.n && !found; i++)
+        for (size_t k = 0; k < a->nterms && !found; k++)
+            if (term_at(text, i, a->terms[k])) {
+                hit = i;
+                found = true;
+            }
+    size_t from = found && hit > room / 3 ? hit - room / 3 : 0;
+    if (from + room > text.n)
+        from = text.n - room;
+    for (size_t k = from; from > 0 && k < text.n && k < from + room / 4; k++)
+        if (text.p[k] == ' ') {
+            from = k + 1;
+            break;
+        }
+    from = utf8_start(text, from);
+    size_t to = utf8_start(text, from + room < text.n ? from + room : text.n);
+    str out = (str){ text.p + from, to - from };
+    if (from > 0)
+        out = said(st, STR("…"), out);
+    return to < text.n ? said(st, out, STR("…")) : out;
+}
+
+static const passage *partner_of(const message *m, const passage *p)
+{
+    long want = str_eq(p->role, STR("user")) ? p->seq + 1 : p->seq - 1;
+    for (size_t i = 0; i < m->npassages; i++)
+        if (!m->passages[i].match && m->passages[i].seq == want)
+            return &m->passages[i];
+    for (size_t i = 0; i < m->npassages; i++)
+        if (m->passages[i].seq == want)
+            return &m->passages[i];
+    return NULL;
+}
+
+static str speaker_of(str role)
+{
+    return str_eq(role, STR("user")) ? STR("\n  User: ") : STR("\n  Assistant: ");
+}
+
+static parts recall_result(step *st, const run *r, const message *m, const recall_args *a)
+{
+    size_t matches = 0;
+    for (size_t i = 0; i < m->npassages; i++)
+        matches += m->passages[i].match;
+    if (matches == 0)
+        return one_text(st, STR("Nothing in the part of this conversation you no longer see matches the question. "
+                                "Answer from what you can see, or say that you do not know."));
+    size_t room = (size_t)recall_bytes(st, r) / matches;
+    long *shown = arena_alloc(st->mem.scratch, 2 * m->npassages * sizeof *shown);
+    size_t nshown = 0;
+    str out = STR("Passages from the part of this conversation you no longer see, best match first:");
+    for (size_t i = 0; shown != NULL && i < m->npassages; i++) {
+        const passage *p = &m->passages[i], *q = p->match ? partner_of(m, p) : NULL;
+        bool again = false;
+        for (size_t k = 0; k < nshown; k++)
+            again = again || shown[k] == p->seq;
+        if (!p->match || again)
+            continue;
+        shown[nshown++] = p->seq;
+        if (q != NULL)
+            shown[nshown++] = q->seq;
+        const passage *one = q != NULL && q->seq < p->seq ? q : p, *two = one == p ? q : p;
+        size_t own = q != NULL ? room * 2 / 3 : room;
+        out = said(st, said(st, out, STR("\n- On ")), p->day.n ? p->day : STR("an earlier day"));
+        out = said(st, out, STR(":"));
+        out = said(st, said(st, out, speaker_of(one->role)), excerpt(st, one->text, a, one == p ? own : room - own));
+        if (two != NULL)
+            out =
+                said(st, said(st, out, speaker_of(two->role)), excerpt(st, two->text, a, two == p ? own : room - own));
+    }
+    return one_text(st, keep(st, out));
 }
 
 static void answer_unanswered(step *st, run *r)
@@ -706,7 +864,10 @@ static void on_restore(step *st, const message *m)
         show(st, m->run, SHOW_ERROR, STR("there is already a conversation here; it was not replaced"));
         return;
     }
-    if (m->nrestored == 0 || (r = open_run(st, m)) == NULL)
+    if (m->nrestored == 0)
+        return;
+    r = open_run(st, m);
+    if (r == NULL)
         return;
     const turn *first = NULL;
     for (size_t i = 0; i < m->nrestored; i++) {
@@ -718,6 +879,8 @@ static void on_restore(step *st, const message *m)
         t->model = keep(st, from->model);
         t->adapter = keep(st, from->adapter);
         t->tokens = from->tokens;
+        if (from->seq >= 0 && (t->prev == NULL || from->seq > t->prev->seq))
+            t->seq = from->seq;
         if (t->seq == m->first && t->kind == TURN_USER)
             first = t;
     }
@@ -794,7 +957,15 @@ static void on_tool_finished(step *st, const message *m)
     if (pc == NULL)
         return;
     pc->stage = m->ok ? CALL_DONE : CALL_FAILED;
-    pc->result = m->content.n ? keep_parts(st, m->content) : one_text(st, STR("(no output)"));
+    const recall_args *a = NULL;
+    for (const turn *t = r->last; t != NULL && a == NULL && t->kind != TURN_USER; t = t->prev)
+        for (size_t i = 0; i < t->calls.n; i++)
+            if (str_eq(t->calls.at[i].id, pc->call_id))
+                a = t->calls.at[i].recall;
+    if (a != NULL && m->ok && m->has_passages)
+        pc->result = recall_result(st, r, m, a);
+    else
+        pc->result = m->content.n ? keep_parts(st, m->content) : one_text(st, STR("(no output)"));
     effect *e = emit(st, EFFECT_SHOW, r->id);
     e->event = SHOW_TOOL_DONE;
     e->text = pc->name;
@@ -810,7 +981,7 @@ static void stop_run(step *st, run *r)
     effect *e = emit(st, EFFECT_CANCEL, r->id);
     if (r->phase == RUN_WAITING_MODEL || r->phase == RUN_SUMMARIZING) {
         e->cancel[e->ncancel++] = r->phase == RUN_SUMMARIZING ? r->summary_effect : r->model_effect;
-        add_turn(st, r, TURN_ASSISTANT)->content = one_text(st, STR("(the user stopped this reply)"));
+        placeholder(st, r, STR("(the user stopped this reply)"));
     } else {
         for (size_t i = 0; i < r->ncalls; i++) {
             pending_call *pc = &r->calls[i];
@@ -1202,7 +1373,7 @@ static void on_model_failed(step *st, const message *m)
             return;
         }
         if (r != NULL && r->phase == RUN_WAITING_MODEL && m->re == r->model_effect) {
-            add_turn(st, r, TURN_ASSISTANT)->content = one_text(st, STR("(this reply failed)"));
+            placeholder(st, r, STR("(this reply failed)"));
             end_turn(st, r, said(st, STR("the model failed: "), m->reason));
         }
         return;

@@ -138,10 +138,10 @@ These are the places where later features plug in. Version 0 builds all of them 
 | `model_loaded`, `model_failed(reason)`; `model_failed(run, reason)` for a call | `load_model(plan)` |
 | `user_said(run, parts, think)`, `recall(run, parts, think)` | `call_model(run, role, slot, sampling, think, purpose, request)` |
 | `model_replied(run, parts, tool_calls, tokens)` | `run_tool(run, call)` |
-| `tool_finished(run, call, parts)` | `show(run, event)` |
+| `tool_finished(run, call, parts, passages)` | `show(run, event)` |
 | `stop(run)`, `end_run(run)` | `append_log(messages)` |
 | `memory(exchanges)`, `forget(run)`, `remember(run)`, `tools(state)`, `compact(state)`, `settings(file)` | `save_setting(key, value)`, `clear_cache(slot)` |
-| `restore(run, turns, summary, first)` | `save_turn(run, seq, turn)`, `save_summary(run, text, first)`, `delete_saved(run)` |
+| `restore(run, turns, summary, first)` | `save_turn(run, seq, searchable, turn)`, `save_summary(run, text, first)`, `delete_saved(run)` |
 | `feedback(run, item, signal)` | `error(message, reason)` |
 
 **What the model remembers is the user's choice.** By default each call sends as much of the conversation as fits
@@ -331,7 +331,9 @@ quitting. Each turn the core adds is also given to the shell as a `save_turn(run
 and the shell writes it to `conversation.db` beside `settings.json` (`~/.config/helper` or `%APPDATA%\helper`; on
 POSIX systems readable by the user alone, and created only once there is something to save). At start the shell sends
 everything saved back as one `restore` message, and the core rebuilds the run from it; restored turns are not saved
-again, and a tool call the app was closed before running gets a result saying so. `/new` ends the run, and the core's
+again, and a tool call the app was closed before running gets a result saying so. Each restored turn keeps the number
+it was saved with, so a turn whose save failed leaves a gap rather than shifting the ones after it, and a new turn never
+takes a number already saved. `/new` ends the run, and the core's
 `delete_saved` has the shell delete its rows; once nothing is left the file itself is removed. SQLite deletes
 securely (`secure_delete`). More than one conversation is for a later front end. The `--log` message log stays
 separate and opt-in.
@@ -361,19 +363,31 @@ shows it.
   that nobody waits for it. It needs a turn the user's next message can wait behind.
 
 **`/recall <question>` finds what the model no longer sees.** The `recall(run, parts)` message adds the question as a
-user turn and, without asking the model, a call to a built-in tool `recall` with `{"query": …, "before": seq}`, so the
-search only looks at what came before the question. The shell answers it as it answers any `run_tool`, and the model
-then answers the question from the result, in the conversation, so follow-up questions work. The tool is not offered
-to the model (small models choose tools unreliably), and it runs when the tools are off, since the user asked for it.
+user turn and, without asking the model, a call to a built-in tool `recall`. The model then answers the question from
+the result, in the conversation, so follow-up questions work. The tool is not offered to the model (small models
+choose tools unreliably), and it runs when the tools are off, since the user asked for it.
 
-- The shell's search: SQLite FTS5 over the text of the user's and the assistant's turns (no reasoning, no tool
-  calls or results), with porter stemming and BM25 ranking. The question's words, less common ones like "what" and
-  "my", are joined with OR. At most 6 passages of at most 500 bytes come back, best first, each with its day and who
-  said it; or a line saying nothing matched.
-- `/recall` alone says how much it can search and how to ask ("recall searches 1,240 earlier messages, from
-  2026-03-03. Ask with /recall what is my name?"): a count, with no model call.
-- Keyword search misses paraphrases ("what is my job" does not find "I work as a nurse"). If that matters, the
-  `embed` role (rule 12) and `sqlite-vec` in the same file add search by meaning behind the same tool.
+The core decides the search and the shell only runs it:
+
+- The core picks the words to search for: the question's words, lowercased, less the common ones like "what" and
+  "my" (all of them when nothing else is left), at most 16. It asks for at most 6 matches, and only among turns before
+  `before`, the first turn the model would see now: what it can still see is not searched again. The arguments are
+  data in the core (`recall_args`), written as JSON by the codec: `{"query", "terms", "before", "limit"}`.
+- The shell runs them on its index, SQLite FTS5 over the text of the user's and the assistant's turns, with porter
+  stemming and BM25 ranking, the words joined with OR. It returns `passages` in `tool_finished`: each match, best
+  first, and the turns just before and after it, each with its number, who said it, its day and its text. Turns the
+  core marks `searchable: false` are kept but never indexed: the recall questions themselves, and the core's own
+  placeholders such as "(the user stopped this reply)".
+- The core writes the passages up for the model: each match with the question it answers or the answer it got, in
+  order, under its day. Together they take at most a fifth of what fits (400 to 8,000 bytes), shared between the
+  matches, two thirds to the match; a long turn is cut to the part around its first matching word. With no match,
+  the model is told so, and to answer from what it sees or say it does not know.
+- `/recall` alone says how many messages are kept and since when ("1,240 messages are kept, from 2026-03-03; recall
+  searches those the model no longer sees"): a count, with no model call.
+- Not yet, on purpose: search by meaning (an embedding model with the `embed` role, rule 12, and `sqlite-vec` in
+  the same file), rewriting the question with the model first, and facts written down as they are said. Each needs
+  more of a small model, or a second one, and the single model comes first. Keyword search misses paraphrases ("what
+  is my job" does not find "I work as a nurse") until then.
 
 **Tested:** `tests/cases/22_compact`, `23_recall` and `24_restore` in the core; `tests/shell/kept` (a conversation
 kept across a restart, `/recall`, `/new` deleting it) and `tests/shell/compact` (a summary made, sent, kept and restored)

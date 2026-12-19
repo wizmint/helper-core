@@ -166,8 +166,11 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
             system = nl + 1;
         yyjson_val *turns = yyjson_obj_get(rr, "turns"), *last = yyjson_arr_get_last(turns);
         printf("[fake] system ends: %s\n", system != NULL ? system : "");
-        printf("[fake] last turn, %s: %.80s\n", yyjson_get_str(yyjson_obj_get(last, "role")),
-               yyjson_get_str(yyjson_obj_get(yyjson_arr_get_first(yyjson_obj_get(last, "parts")), "text")));
+        const char *text = yyjson_get_str(yyjson_obj_get(yyjson_arr_get_first(yyjson_obj_get(last, "parts")), "text"));
+        printf("[fake] last turn, %s: ", yyjson_get_str(yyjson_obj_get(last, "role")));
+        for (int n = 0; text != NULL && *text && n < 200; text++, n++)
+            fputs(*text == '\n' ? " | " : (char[]){ *text, '\0' }, stdout);
+        putchar('\n');
     }
     fflush(stdout);
     yyjson_doc_free(req);
