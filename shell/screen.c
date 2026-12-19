@@ -75,7 +75,7 @@ void repaint_command(const char *line)
 
 void help_entry(const char *name, const char *text)
 {
-    enum { NAME_WIDTH = 15, LEAST = 24 };
+    enum { NAME_WIDTH = 21, LEAST = 24 };
     int cols = platform_columns(), width = cols - NAME_WIDTH - 1;
     int indent = NAME_WIDTH;
     printf("%s%s%s", COMMAND, name, PLAIN);

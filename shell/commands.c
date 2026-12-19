@@ -157,23 +157,16 @@ static int run_command(shell *sh, helper_core *core, const char *kind)
 
 static void help(void)
 {
-    help_entry("/help", "this list");
-    help_entry("/memory N", "send the model only your new message and the last N exchanges (a question and its "
-                            "answer). `/memory 0` sends only the new message, `/memory auto` as much as fits. "
-                            "Kept for later sessions; `/memory` alone shows it.");
-    help_entry("/tools", "list the tools the model is offered. `/tools off` stops offering them, which makes "
-                         "each request smaller; `/tools on` brings them back. Kept for later sessions.");
-    help_entry("/compact", "what happens when the conversation stops fitting the model's context: `/compact off` "
-                           "drops its oldest part, `/compact auto` has the model summarize it first. Off unless you "
-                           "turn it on; kept for later sessions; `/compact` alone shows it.");
-    help_entry("/recall Q", "search everything said in this conversation, also what the model no longer sees, and "
-                            "answer the question Q from what is found. `/recall` alone says how much it can search.");
-    help_entry("/new", "start a new conversation: the old one is deleted for good, from this computer and from the "
-                       "model's memory, and the screen is cleared. The conversation is otherwise kept when you quit.");
-    help_entry("/forget", "the model forgets the conversation so far");
-    help_entry("/remember", "it remembers it again, as much as fits");
-    help_entry("/quit", "quit; so do `/exit`, `quit`, `exit`, an empty line and `Ctrl-D`");
-    help_entry("Ctrl-C", "stop a reply; a second one quits");
+    help_entry("/compact [off/auto]", "Auto compact old memory; off drops.");
+    help_entry("/exit", "Also /quit, quit, exit & control-c.");
+    help_entry("/forget", "Forget past turns up to this point.");
+    help_entry("/memory [n/auto]", "Remember n turns; 'auto' sends all.");
+    help_entry("/new", "Delete current chat and start over.");
+    help_entry("/recall [message]", "Recall long term memory clearly.");
+    help_entry("/remember", "Remember past turns again.");
+    help_entry("/tools [on/off]", "Turn tools on and off.");
+    putchar('\n');
+    help_entry("control-c", "Stop the current AI turn");
 }
 
 int command(shell *sh, helper_core *core, char *line)
