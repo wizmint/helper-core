@@ -1,3 +1,6 @@
 build/
 build-chat/
 __pycache__/
+.DS_Store
+/*.log
+/conversation.db*
