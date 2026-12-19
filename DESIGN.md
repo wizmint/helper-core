@@ -143,6 +143,7 @@ These are the places where later features plug in. Version 0 builds all of them 
 | `tool_finished(run, call, parts, passages)` | `show(run, event)` |
 | `stop(run)`, `end_run(run)` | `append_log(messages)` |
 | `memory(exchanges)`, `forget(run)`, `remember(run)`, `tools(state)`, `compact(state)`, `settings(file)` | `save_setting(key, value)`, `clear_cache(slot)` |
+| `retry(run)`, `undo(run)` | `delete_turns(run, from)`, `call_model` |
 | `restore(run, turns, summary, first)` | `save_turn(run, seq, searchable, turn)`, `save_summary(run, text, first)`, `delete_saved(run)` |
 | `feedback(run, item, signal)` | `error(message, reason)` |
 
@@ -156,6 +157,15 @@ cannot be reused across turns; with a small window that costs little. The termin
 setting is, and asks for it to be kept with `save_setting`; the shell writes the settings file only then, and sends
 the whole file as `settings` at the start: the core takes the settings it knows, leaves the rest alone, and saves
 nothing for it. The shell never writes over a settings file it could not read.
+
+**Taking turns back.** `retry(run)` writes the last reply again: the turns after the user's last message are taken
+back and the model is called again, with the same settings. After `/recall`, the search and its result stay and only
+the reply is written again. `undo(run)` takes back the user's last message and everything after it. Both are refused
+while a reply is being written, and both take the turns back from the record too: `delete_turns(run, from)` tells
+the shell to delete every saved turn numbered `from` or later, and the next turn is numbered `from`, so a number is
+never used twice. Each conversation keeps the next number itself (`next_seq`) rather than working it out from the
+last turn, which an undo may have taken back. The log keeps everything, as always: a replay takes the same turns back.
+In the chat they are `/retry` and `/undo`.
 
 **The tools are the user's to switch off.** `tools(off)` sends every call without tools, which also drops the
 long tool instructions a model's chat template adds for them; a tool the model calls anyway gets a result saying
@@ -295,7 +305,7 @@ It has three modes:
   Replies show as they are generated: the shell displays the text so far, and the core still decides on the finished
   reply alone. Ctrl-C stops a reply (and what was typed meanwhile is dropped), or at the prompt clears the line; it never quits,
   and an empty line does nothing. `/quit`, `/exit`, `quit`, `exit` or Ctrl-D quits. `--log` records the session for `replay`; `--think` lets reasoning models reason. Commands:
-  `/help`, `/memory`, `/tools`, `/compact`, `/recall`, `/new`, `/forget`, `/remember` (sections 7 and 13 say what
+  `/help`, `/memory`, `/tools`, `/compact`, `/recall`, `/new`, `/forget`, `/remember`, `/retry`, `/undo` (sections 7 and 13 say what
   they do). Later:
   `/feedback <signal>`, `/state` (print the core's state), `/model`.  `--registry FILE` uses another model registry than `registry/models.json` beside the build.
 - **`drive`**: read messages as JSON lines from a file or stdin and print each effect as a JSON line. This tests the

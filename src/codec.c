@@ -345,6 +345,8 @@ static const struct {
     { "memory", MSG_MEMORY },
     { "forget", MSG_FORGET },
     { "remember", MSG_REMEMBER },
+    { "retry", MSG_RETRY },
+    { "undo", MSG_UNDO },
     { "settings", MSG_SETTINGS },
     { "tools", MSG_TOOLS },
     { "compact", MSG_COMPACT },
@@ -478,7 +480,9 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
     case MSG_STOP:
     case MSG_END_RUN:
     case MSG_FORGET:
-    case MSG_REMEMBER: return get_str(r, root, "run", true, &m->run);
+    case MSG_REMEMBER:
+    case MSG_RETRY:
+    case MSG_UNDO: return get_str(r, root, "run", true, &m->run);
     case MSG_MEMORY: return get_setting_text(r, root, "exchanges", &m->setting);
     case MSG_SETTINGS: {
         yyjson_val *saved = yyjson_obj_get(root, "settings");
@@ -726,6 +730,7 @@ static const char *const effect_names[] = {
     [EFFECT_SAVE_TURN] = "save_turn",
     [EFFECT_SAVE_SUMMARY] = "save_summary",
     [EFFECT_DELETE_SAVED] = "delete_saved",
+    [EFFECT_DELETE_TURNS] = "delete_turns",
 };
 
 static const char *const show_names[] = {
@@ -820,6 +825,7 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
         yyjson_mut_obj_add_sint(d, o, "first", e->value);
         break;
     case EFFECT_DELETE_SAVED: break;
+    case EFFECT_DELETE_TURNS: yyjson_mut_obj_add_sint(d, o, "from", e->value); break;
     case EFFECT_SAVE_SETTING:
         add_str(d, o, "key", e->text);
         if (e->value_text.p != NULL)

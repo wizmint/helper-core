@@ -146,6 +146,7 @@ typedef struct {
     parts summary;
     uint64_t summary_effect;
     long sent_estimate;
+    long next_seq;
     const turn *sent_from;
     bool retried;
     bool shrink;
@@ -233,6 +234,8 @@ typedef enum {
     MSG_MEMORY,
     MSG_FORGET,
     MSG_REMEMBER,
+    MSG_RETRY,
+    MSG_UNDO,
     MSG_SETTINGS,
     MSG_TOOLS,
     MSG_COMPACT,
@@ -290,6 +293,7 @@ typedef enum {
     EFFECT_SAVE_TURN,
     EFFECT_SAVE_SUMMARY,
     EFFECT_DELETE_SAVED,
+    EFFECT_DELETE_TURNS,
 } effect_kind;
 
 typedef enum {

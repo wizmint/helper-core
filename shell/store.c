@@ -233,6 +233,22 @@ static int remove_files(const char *path)
     return ok;
 }
 
+int store_delete_turns(store *s, const char *run, long from)
+{
+    if (s == NULL)
+        return 0;
+    if (s->db == NULL)
+        return 1;
+    sqlite3_stmt *st = NULL;
+    if (sqlite3_prepare_v2(s->db, "DELETE FROM turns WHERE run = ? AND seq >= ?", -1, &st, NULL) != SQLITE_OK)
+        return 0;
+    sqlite3_bind_text(st, 1, run, -1, SQLITE_STATIC);
+    sqlite3_bind_int64(st, 2, from);
+    int ok = sqlite3_step(st) == SQLITE_DONE;
+    sqlite3_finalize(st);
+    return ok;
+}
+
 int store_delete(store *s, const char *run)
 {
     if (s == NULL)

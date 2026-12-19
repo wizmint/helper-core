@@ -21,8 +21,8 @@ typedef struct {
     long calls, kept, later, fresh, broken;
 } checker;
 
-static const char *const CAUSES[] = { "settings", "tools",   "compact", "memory",      "forget",
-                                      "remember", "restore", "end_run", "model_loaded" };
+static const char *const CAUSES[] = { "settings", "tools",   "compact",      "memory", "forget", "remember",
+                                      "restore",  "end_run", "model_loaded", "retry",  "undo" };
 
 static char *copied(const char *text)
 {

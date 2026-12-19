@@ -165,7 +165,9 @@ static int help(void)
     lines += help_entry("/new", "Delete current chat and start over.");
     lines += help_entry("/recall [message]", "Recall long term memory clearly.");
     lines += help_entry("/remember", "Remember past turns again.");
+    lines += help_entry("/retry", "Write the last reply again.");
     lines += help_entry("/tools [on/off]", "Turn tools on and off.");
+    lines += help_entry("/undo", "Take back your last message.");
     putchar('\n');
     return lines + 1 + help_entry("control-c", "Stop the current AI turn");
 }
@@ -180,7 +182,7 @@ int command(shell *sh, helper_core *core, char *line)
                PLAIN);
     else if (words_in(line) == 2
              && (names(line, "/help") || names(line, "/new") || names(line, "/forget") || names(line, "/remember")
-                 || names(line, "/quit") || names(line, "/exit"))) {
+                 || names(line, "/retry") || names(line, "/undo") || names(line, "/quit") || names(line, "/exit"))) {
         char word[16];
         sscanf(line, " %15s", word);
         printf("%s%s%s%s takes nothing after it%s\n", COMMAND, word, PLAIN, NOTE, PLAIN);
@@ -198,6 +200,10 @@ int command(shell *sh, helper_core *core, char *line)
         ok = run_command(sh, core, "forget");
     else if (is_word(line, "/remember"))
         ok = run_command(sh, core, "remember");
+    else if (is_word(line, "/retry"))
+        ok = run_command(sh, core, "retry");
+    else if (is_word(line, "/undo"))
+        ok = run_command(sh, core, "undo");
     else
         printf("%sno such command; %s/help%s%s lists them%s\n", NOTE, COMMAND, PLAIN, NOTE, PLAIN);
     return ok;

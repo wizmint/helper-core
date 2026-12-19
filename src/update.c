@@ -13,6 +13,8 @@ typedef struct {
     turn sink_turn;
     str restored_run;
     const turn *restored_last;
+    str trimmed_run;
+    const turn *trimmed_last;
 } step;
 
 static effect *emit(step *st, effect_kind kind, str run_id)
@@ -163,7 +165,7 @@ static turn *add_turn(step *st, run *r, turn_kind kind)
     turn *t = keep_alloc(st, 1, sizeof *t);
     if (t == NULL)
         t = &st->sink_turn;
-    *t = (turn){ .prev = r->last, .kind = kind, .tokens = -1, .seq = r->last != NULL ? r->last->seq + 1 : 0 };
+    *t = (turn){ .prev = r->last, .kind = kind, .tokens = -1, .seq = r->next_seq++ };
     r->last = t;
     if (r->first == NULL)
         r->first = t;
@@ -926,8 +928,10 @@ static void on_restore(step *st, const message *m)
         t->model = keep(st, from->model);
         t->adapter = keep(st, from->adapter);
         t->tokens = from->tokens;
-        if (from->seq >= 0 && (t->prev == NULL || from->seq > t->prev->seq))
+        if (from->seq >= 0 && (t->prev == NULL || from->seq > t->prev->seq)) {
             t->seq = from->seq;
+            r->next_seq = from->seq + 1;
+        }
         if (t->seq == m->first && t->kind == TURN_USER)
             first = t;
     }
@@ -1285,6 +1289,85 @@ static void on_remember(step *st, const message *m)
     note(st, r->id, STR("the model remembers the conversation again, as much of it as fits"));
 }
 
+static bool removed(const run *r, const turn *keep, const turn *t)
+{
+    for (const turn *u = r->last; u != NULL && u != keep; u = u->prev)
+        if (u == t)
+            return true;
+    return false;
+}
+
+static void trim_to(step *st, run *r, const turn *keep)
+{
+    if (r->first != NULL && removed(r, keep, r->first))
+        keep = NULL;
+    const turn *oldest = NULL;
+    for (const turn *u = r->last; u != NULL && u != keep; u = u->prev)
+        oldest = u;
+    if (oldest == NULL)
+        return;
+    emit(st, EFFECT_DELETE_TURNS, r->id)->value = oldest->seq;
+    r->next_seq = oldest->seq;
+    if (r->forgotten != NULL && removed(r, keep, r->forgotten))
+        r->forgotten = keep;
+    if (r->sent_from != NULL && removed(r, keep, r->sent_from))
+        r->sent_from = NULL;
+    r->last = (turn *)keep;
+    if (keep == NULL)
+        r->first = NULL;
+    st->trimmed_run = r->id;
+    st->trimmed_last = keep;
+}
+
+static run *idle_run(step *st, const message *m, str nothing)
+{
+    run *r = find_run(st->s, m->run);
+    if (r == NULL || latest_user(r) == NULL) {
+        note(st, m->run, nothing);
+        return NULL;
+    }
+    if (r->phase != RUN_IDLE) {
+        show(st, r->id, SHOW_ERROR, STR("wait for the reply to finish, or stop it first"));
+        return NULL;
+    }
+    return r;
+}
+
+static void on_undo(step *st, const message *m)
+{
+    run *r = idle_run(st, m, STR("there is nothing to take back"));
+    if (r == NULL)
+        return;
+    trim_to(st, r, latest_user(r)->prev);
+    note(st, r->id, STR("took back your last message and its reply"));
+}
+
+static void on_retry(step *st, const message *m)
+{
+    run *r = idle_run(st, m, STR("there is no reply to write again"));
+    if (r == NULL)
+        return;
+    const turn *keep = latest_user(r), *next = NULL;
+    for (const turn *u = r->last; u != NULL && u != keep; u = u->prev)
+        next = u;
+    if (next != NULL && next->calls.n > 0 && next->calls.at[0].recall != NULL) {
+        keep = next;
+        for (const turn *u = r->last; u != NULL && u != next; u = u->prev)
+            if (u->kind == TURN_TOOL && u->prev == keep)
+                keep = u;
+    }
+    trim_to(st, r, keep);
+    if (r->last == NULL) {
+        note(st, r->id, STR("that message is no longer in the conversation, so there is nothing to answer"));
+        return;
+    }
+    r->rounds = 0;
+    r->repeats = 0;
+    r->retried = false;
+    note(st, r->id, STR("writing the last reply again"));
+    call_model(st, r);
+}
+
 static void on_end_run(step *st, const message *m)
 {
     core_state *s = st->s;
@@ -1468,6 +1551,8 @@ static void save_new_turns(step *st, const core_state *before)
         const turn *stop = old != NULL ? old->last : NULL;
         if (st->restored_run.p != NULL && str_eq(r->id, st->restored_run))
             stop = st->restored_last;
+        if (st->trimmed_run.p != NULL && str_eq(r->id, st->trimmed_run))
+            stop = st->trimmed_last;
         size_t n = 0;
         for (const turn *t = r->last; t != NULL && t != stop; t = t->prev)
             n++;
@@ -1514,6 +1599,8 @@ bool core_update(const core_state *state, const message *m, core_memory mem, cor
     case MSG_MEMORY: on_memory(&st, m); break;
     case MSG_FORGET: on_forget(&st, m); break;
     case MSG_REMEMBER: on_remember(&st, m); break;
+    case MSG_RETRY: on_retry(&st, m); break;
+    case MSG_UNDO: on_undo(&st, m); break;
     case MSG_SETTINGS: on_settings(&st, m); break;
     case MSG_TOOLS: on_tools(&st, m); break;
     case MSG_COMPACT: on_compact(&st, m); break;

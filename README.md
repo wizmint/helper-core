@@ -36,8 +36,8 @@ make lint       # clang-tidy with the rules in .clang-tidy; any finding fails (T
 make format     # clang-format every file to .clang-format; make format-check only reports (FORMAT=...)
 ```
 
-`make test` runs 42 recorded sessions: 25 through the core alone (each also with memory reclaimed after every message,
-and replayed from its log), and 17 through the chat on a scripted fake model. Then it checks every model call in them
+`make test` runs 44 recorded sessions: 26 through the core alone (each also with memory reclaimed after every message,
+and replayed from its log), and 18 through the chat on a scripted fake model. Then it checks every model call in them
 keeps the start of the request the same, so llama.cpp's prompt cache keeps working.
 
 Talk to a model: build the chat shell (needs CMake and a C++17 compiler; the first build compiles llama.cpp) and
@@ -62,6 +62,8 @@ In the chat:
 | `/recall Q` | search the whole conversation, also what the model no longer sees, and answer Q from it; `/recall` alone says how much it can search |
 | `/new` | a new conversation: deletes the old one from this computer and the model's cache, and clears the screen |
 | `/forget`, `/remember` | the model forgets the conversation so far, or gets it back, as much as fits |
+| `/retry` | write the last reply again; after `/recall`, the search stays and only the reply is new |
+| `/undo` | take back your last message and its reply, from the saved conversation too |
 | `/quit` | quit; so do `/exit`, `quit`, `exit` and Ctrl-D. Ctrl-C stops a reply, or clears what you were typing; it never quits, and neither does an empty line |
 
 Any line starting with `/` and a letter is a command and never reaches the model. `/memory`, `/tools` and `/compact`

@@ -18,6 +18,8 @@ char *store_restore_message(store *s, const char *run);
 
 int store_delete(store *s, const char *run);
 
+int store_delete_turns(store *s, const char *run, long from);
+
 int store_search(store *s, const char *run, yyjson_val *terms, long before, long limit, yyjson_mut_doc *d,
                  yyjson_mut_val *passages);
 

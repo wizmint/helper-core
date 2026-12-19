@@ -453,6 +453,10 @@ static int deliver(shell *sh, helper_core *core, char *msg)
                 && !store_save_summary(sh->store, str_of(e, "run"), str_of(e, "text"),
                                        (long)yyjson_get_sint(yyjson_obj_get(e, "first"))))
                 fprintf(stderr, "helper: could not save the summary\n");
+        } else if (strcmp(kind, "delete_turns") == 0) {
+            if (sh->store != NULL
+                && !store_delete_turns(sh->store, str_of(e, "run"), (long)yyjson_get_sint(yyjson_obj_get(e, "from"))))
+                fprintf(stderr, "helper: could not take back the saved messages\n");
         } else if (strcmp(kind, "delete_saved") == 0) {
             if (sh->store != NULL && !store_delete(sh->store, str_of(e, "run")))
                 fprintf(stderr, "helper: could not delete the saved conversation\n");

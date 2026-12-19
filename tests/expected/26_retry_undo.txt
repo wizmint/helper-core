@@ -1,0 +1,129 @@
+# retry writes the last reply again: the turns after the user's last message are taken back, from the record too,
+# and the model is called again. undo takes back the last message and everything after it. Both wait for a reply
+# in progress, and turn numbers go on from where the taken-back turns began, so nothing saved is numbered twice.
+< {"v":1,"kind":"start","now":1000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"start","now":1000}}
+> {"v":1,"kind":"probe_hardware","id":1}
+< {"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}}
+< {"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}}
+> {"v":1,"kind":"load_model","id":2,"model":{"name":"medium-4b","path":"models/medium-4b.gguf","context":8192,"slots":1}}
+> {"v":1,"kind":"show","event":"loading","model":"medium-4b"}
+< {"v":1,"kind":"model_loaded","re":2,"now":1003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_loaded","re":2,"now":1003}}
+> {"v":1,"kind":"show","event":"ready","model":"medium-4b"}
+< {"v":1,"kind":"retry","run":"r1","now":1999}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"retry","run":"r1","now":1999}}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"there is no reply to write again"}
+< {"v":1,"kind":"undo","run":"r1","now":1999}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"undo","run":"r1","now":1999}}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"there is nothing to take back"}
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"My name is Fiona."}],"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"My name is Fiona."}],"now":2000}}
+> {"v":1,"kind":"call_model","id":3,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"My name is Fiona."}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":0,"turn":{"role":"user","parts":[{"type":"text","text":"My name is Fiona."}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":4,"now":2001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":4,"now":2001}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"Hello, Fiona."}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":1,"turn":{"role":"assistant","parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":4}}
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Tell me a joke."}],"now":2002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Tell me a joke."}],"now":2002}}
+> {"v":1,"kind":"call_model","id":4,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"My name is Fiona."}]},{"role":"assistant","parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":4},{"role":"user","parts":[{"type":"text","text":"Tell me a joke."}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":2,"turn":{"role":"user","parts":[{"type":"text","text":"Tell me a joke."}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"A bad joke."}],"tokens":4,"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"A bad joke."}],"tokens":4,"now":2003}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"A bad joke."}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":3,"turn":{"role":"assistant","parts":[{"type":"text","text":"A bad joke."}],"tokens":4}}
+< {"v":1,"kind":"retry","run":"r1","now":2004}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"retry","run":"r1","now":2004}}
+> {"v":1,"kind":"delete_turns","run":"r1","from":3}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"writing the last reply again"}
+> {"v":1,"kind":"call_model","id":5,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"My name is Fiona."}]},{"role":"assistant","parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":4},{"role":"user","parts":[{"type":"text","text":"Tell me a joke."}]}]}}
+# Asked again while the new reply is still being written.
+< {"v":1,"kind":"retry","run":"r1","now":2005}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"retry","run":"r1","now":2005}}
+> {"v":1,"kind":"show","run":"r1","event":"error","reason":"wait for the reply to finish, or stop it first"}
+< {"v":1,"kind":"model_replied","run":"r1","re":5,"parts":[{"type":"text","text":"A better joke."}],"tokens":4,"now":2006}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":5,"parts":[{"type":"text","text":"A better joke."}],"tokens":4,"now":2006}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"A better joke."}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":3,"turn":{"role":"assistant","parts":[{"type":"text","text":"A better joke."}],"tokens":4}}
+< {"v":1,"kind":"undo","run":"r1","now":2007}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"undo","run":"r1","now":2007}}
+> {"v":1,"kind":"delete_turns","run":"r1","from":2}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"took back your last message and its reply"}
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"What is 2 plus 2?"}],"now":2008}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"What is 2 plus 2?"}],"now":2008}}
+> {"v":1,"kind":"call_model","id":6,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"My name is Fiona."}]},{"role":"assistant","parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":4},{"role":"user","parts":[{"type":"text","text":"What is 2 plus 2?"}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":2,"turn":{"role":"user","parts":[{"type":"text","text":"What is 2 plus 2?"}]}}
+< {"v":1,"kind":"model_failed","run":"r1","re":6,"reason":"llama.cpp failed while generating","now":2009}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_failed","run":"r1","re":6,"reason":"llama.cpp failed while generating","now":2009}}
+> {"v":1,"kind":"show","run":"r1","event":"error","reason":"the model failed: llama.cpp failed while generating"}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":3,"searchable":false,"turn":{"role":"assistant","parts":[{"type":"text","text":"(this reply failed)"}]}}
+# A failed reply can be written again too.
+< {"v":1,"kind":"retry","run":"r1","now":2010}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"retry","run":"r1","now":2010}}
+> {"v":1,"kind":"delete_turns","run":"r1","from":3}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"writing the last reply again"}
+> {"v":1,"kind":"call_model","id":7,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"My name is Fiona."}]},{"role":"assistant","parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":4},{"role":"user","parts":[{"type":"text","text":"What is 2 plus 2?"}]}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":7,"parts":[{"type":"text","text":"4."}],"tokens":2,"now":2011}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":7,"parts":[{"type":"text","text":"4."}],"tokens":2,"now":2011}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"4."}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":3,"turn":{"role":"assistant","parts":[{"type":"text","text":"4."}],"tokens":2}}
+# After recall, the search stays and only the reply is written again.
+< {"v":1,"kind":"recall","run":"r1","parts":[{"type":"text","text":"What is my name?"}],"now":2012}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"recall","run":"r1","parts":[{"type":"text","text":"What is my name?"}],"now":2012}}
+> {"v":1,"kind":"run_tool","id":9,"run":"r1","call":{"id":"call_8","name":"recall","args":{"query":"What is my name?","terms":["name"],"before":4,"limit":6}}}
+> {"v":1,"kind":"show","run":"r1","event":"tool_started","tool":"recall"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":4,"searchable":false,"turn":{"role":"user","parts":[{"type":"text","text":"What is my name?"}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":5,"turn":{"role":"assistant","parts":[],"tool_calls":[{"id":"call_8","name":"recall","args":{"query":"What is my name?","terms":["name"],"before":4,"limit":6}}]}}
+< {"v":1,"kind":"tool_finished","run":"r1","re":9,"ok":true,"passages":[{"seq":0,"role":"user","day":"2026-12-19","text":"My name is Fiona.","match":true}],"now":2013}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"tool_finished","run":"r1","re":9,"ok":true,"passages":[{"seq":0,"role":"user","day":"2026-12-19","text":"My name is Fiona.","match":true}],"now":2013}}
+> {"v":1,"kind":"show","run":"r1","event":"tool_done","tool":"recall","ok":true}
+> {"v":1,"kind":"call_model","id":10,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"My name is Fiona."}]},{"role":"assistant","parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":4},{"role":"user","parts":[{"type":"text","text":"What is 2 plus 2?"}]},{"role":"assistant","parts":[{"type":"text","text":"4."}],"tokens":2},{"role":"user","parts":[{"type":"text","text":"What is my name?"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"call_8","name":"recall","args":{"query":"What is my name?","terms":["name"],"before":4,"limit":6}}]},{"role":"tool","call":"call_8","parts":[{"type":"text","text":"Passages from earlier in this conversation, best match first:\n- On 2026-12-19:\n  User: My name is Fiona."}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":6,"turn":{"role":"tool","call":"call_8","parts":[{"type":"text","text":"Passages from earlier in this conversation, best match first:\n- On 2026-12-19:\n  User: My name is Fiona."}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":10,"parts":[{"type":"text","text":"Fifi."}],"tokens":2,"now":2014}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":10,"parts":[{"type":"text","text":"Fifi."}],"tokens":2,"now":2014}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"Fifi."}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":7,"turn":{"role":"assistant","parts":[{"type":"text","text":"Fifi."}],"tokens":2}}
+< {"v":1,"kind":"retry","run":"r1","now":2015}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"retry","run":"r1","now":2015}}
+> {"v":1,"kind":"delete_turns","run":"r1","from":7}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"writing the last reply again"}
+> {"v":1,"kind":"call_model","id":11,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"My name is Fiona."}]},{"role":"assistant","parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":4},{"role":"user","parts":[{"type":"text","text":"What is 2 plus 2?"}]},{"role":"assistant","parts":[{"type":"text","text":"4."}],"tokens":2},{"role":"user","parts":[{"type":"text","text":"What is my name?"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"call_8","name":"recall","args":{"query":"What is my name?","terms":["name"],"before":4,"limit":6}}]},{"role":"tool","call":"call_8","parts":[{"type":"text","text":"Passages from earlier in this conversation, best match first:\n- On 2026-12-19:\n  User: My name is Fiona."}]}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":11,"parts":[{"type":"text","text":"Fiona."}],"tokens":2,"now":2016}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":11,"parts":[{"type":"text","text":"Fiona."}],"tokens":2,"now":2016}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"Fiona."}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":7,"turn":{"role":"assistant","parts":[{"type":"text","text":"Fiona."}],"tokens":2}}
+# Taking everything back, one exchange at a time.
+< {"v":1,"kind":"undo","run":"r1","now":2017}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"undo","run":"r1","now":2017}}
+> {"v":1,"kind":"delete_turns","run":"r1","from":4}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"took back your last message and its reply"}
+< {"v":1,"kind":"undo","run":"r1","now":2018}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"undo","run":"r1","now":2018}}
+> {"v":1,"kind":"delete_turns","run":"r1","from":2}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"took back your last message and its reply"}
+< {"v":1,"kind":"undo","run":"r1","now":2019}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"undo","run":"r1","now":2019}}
+> {"v":1,"kind":"delete_turns","run":"r1","from":0}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"took back your last message and its reply"}
+< {"v":1,"kind":"undo","run":"r1","now":2020}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"undo","run":"r1","now":2020}}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"there is nothing to take back"}
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Starting over."}],"now":2021}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Starting over."}],"now":2021}}
+> {"v":1,"kind":"call_model","id":12,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Starting over."}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":0,"turn":{"role":"user","parts":[{"type":"text","text":"Starting over."}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":12,"parts":[{"type":"text","text":"Hi."}],"tokens":1,"now":2022}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":12,"parts":[{"type":"text","text":"Hi."}],"tokens":1,"now":2022}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"Hi."}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":1,"turn":{"role":"assistant","parts":[{"type":"text","text":"Hi."}],"tokens":1}}

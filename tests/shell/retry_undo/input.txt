@@ -1,0 +1,5 @@
+My name is Fiona.
+Tell me a joke.
+/retry
+/undo
+/undo now
