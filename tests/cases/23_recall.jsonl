@@ -1,5 +1,5 @@
-# recall searches only what the model no longer sees: the core picks the words to search for and how many matches
-# it wants, the shell returns the rows that match and the turn each one answers or was answered by, and the core
+# recall searches everything before the question, whether the model still sees it or not, as a small model can
+# miss a fact it was given long ago: the core picks the words to search for and how many matches it wants, the shell returns the rows that match and the turn each one answers or was answered by, and the core
 # writes them up for the model, the text around the match in a long message, within a share of the context.
 {"v":1,"kind":"start","now":1000}
 {"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
@@ -8,11 +8,11 @@
 {"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"My name is Fiona."}],"tokens":10,"now":2000}
 {"v":1,"kind":"model_replied","run":"main","re":3,"parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":5,"now":2001}
 {"v":1,"kind":"recall","run":"main","parts":[],"now":2002}
-# Everything is still in view, so there is nothing before turn 0 to search.
+# The model still sees the whole conversation, and the answer is searched for and put next to the question anyway.
 {"v":1,"kind":"recall","run":"main","parts":[{"type":"text","text":"What is my name?"}],"tokens":6,"now":2003}
-{"v":1,"kind":"tool_finished","run":"main","re":5,"ok":true,"passages":[],"now":2004}
+{"v":1,"kind":"tool_finished","run":"main","re":5,"ok":true,"passages":[{"seq":0,"role":"user","day":"2026-12-17","text":"My name is Fiona.","match":true},{"seq":1,"role":"assistant","day":"2026-12-17","text":"Hello, Fiona.","match":false}],"now":2004}
 {"v":1,"kind":"model_replied","run":"main","re":6,"parts":[{"type":"text","text":"Your name is Fiona."}],"tokens":6,"now":2005}
-# With memory 0 the model sees only the new message, so everything before it can be searched.
+# With memory 0 the model sees only the new message, and nothing matches the words of a question with no answer.
 {"v":1,"kind":"memory","exchanges":0,"now":2006}
 {"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler and my cat is called Miso."}],"tokens":320,"now":2007}
 {"v":1,"kind":"model_replied","run":"main","re":7,"parts":[{"type":"text","text":"Noted."}],"tokens":2,"now":2008}

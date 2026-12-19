@@ -362,7 +362,7 @@ shows it.
 - Not yet: summarizing while the user reads the last reply, once the turns pass about three quarters of what fits, so
   that nobody waits for it. It needs a turn the user's next message can wait behind.
 
-**`/recall <question>` finds what the model no longer sees.** The `recall(run, parts)` message adds the question as a
+**`/recall <question>` finds what was said earlier.** The `recall(run, parts)` message adds the question as a
 user turn and, without asking the model, a call to a built-in tool `recall`. The model then answers the question from
 the result, in the conversation, so follow-up questions work. The tool is not offered to the model (small models
 choose tools unreliably), and it runs when the tools are off, since the user asked for it.
@@ -370,8 +370,9 @@ choose tools unreliably), and it runs when the tools are off, since the user ask
 The core decides the search and the shell only runs it:
 
 - The core picks the words to search for: the question's words, lowercased, less the common ones like "what" and
-  "my" (all of them when nothing else is left), at most 16. It asks for at most 6 matches, and only among turns before
-  `before`, the first turn the model would see now: what it can still see is not searched again. The arguments are
+  "my" (all of them when nothing else is left), at most 16. It asks for at most 6 matches, among all the turns before
+  `before`, the question itself. That includes turns the model can still see: a small model can miss a fact it was
+  given long ago, and the match is put right next to the question. The arguments are
   data in the core (`recall_args`), written as JSON by the codec: `{"query", "terms", "before", "limit"}`.
 - The shell runs them on its index, SQLite FTS5 over the text of the user's and the assistant's turns, with porter
   stemming and BM25 ranking, the words joined with OR. It returns `passages` in `tool_finished`: each match, best
@@ -382,8 +383,8 @@ The core decides the search and the shell only runs it:
   order, under its day. Together they take at most a fifth of what fits (400 to 8,000 bytes), shared between the
   matches, two thirds to the match; a long turn is cut to the part around its first matching word. With no match,
   the model is told so, and to answer from what it sees or say it does not know.
-- `/recall` alone says how many messages are kept and since when ("1,240 messages are kept, from 2026-03-03; recall
-  searches those the model no longer sees"): a count, with no model call.
+- `/recall` alone says how much it can search and since when ("recall can search 1,240 earlier messages, from
+  2026-03-03. Ask with /recall what is my name?"): a count, with no model call.
 - Not yet, on purpose: search by meaning (an embedding model with the `embed` role, rule 12, and `sqlite-vec` in
   the same file), rewriting the question with the model first, and facts written down as they are said. Each needs
   more of a small model, or a second one, and the single model comes first. Keyword search misses paraphrases ("what

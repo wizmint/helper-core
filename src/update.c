@@ -249,7 +249,7 @@ static const turn *view_start(const core_state *s, const run *r)
     return oldest_user != NULL ? oldest_user : start;
 }
 
-static long fit_context(step *st, run *r, const turn **from, bool apply)
+static long fit_context(step *st, run *r, const turn **from)
 {
     long budget = turns_budget(st, r);
     const turn *start = view_start(st->s, r);
@@ -285,8 +285,7 @@ static long fit_context(step *st, run *r, const turn **from, bool apply)
         while (cut > 0 && list[cut]->kind != TURN_USER)
             cut--;
     }
-    if (apply)
-        r->first = list[cut];
+    r->first = list[cut];
     *from = list[cut];
     total = 0;
     for (size_t j = cut; j < n; j++)
@@ -318,7 +317,7 @@ static void call_model(step *st, run *r)
     const profile *p = &st->s->profile;
     const turn *from, *was = r->first;
     bool may_summarize = st->s->compact_auto && st->s->memory < 0 && r->forgotten == NULL;
-    long tokens = fit_context(st, r, &from, true), room = turns_budget(st, r);
+    long tokens = fit_context(st, r, &from), room = turns_budget(st, r);
     if (may_summarize && was != NULL && r->first != was) {
         summarize(st, r, was);
         return;
@@ -708,8 +707,6 @@ static void on_recall(step *st, const message *m)
     if (r == NULL)
         return;
     asked->unsearchable = true;
-    const turn *seen;
-    (void)fit_context(st, r, &seen, false);
     recall_args *a = keep_alloc(st, 1, sizeof *a);
     str *terms = keep_alloc(st, RECALL_TERMS, sizeof *terms);
     tool_call *c = keep_alloc(st, 1, sizeof *c);
@@ -721,7 +718,7 @@ static void on_recall(step *st, const message *m)
     *a = (recall_args){ .query = r->last->content.n ? r->last->content.at[0].text : question,
                         .terms = terms,
                         .nterms = nterms,
-                        .before = seen != NULL ? seen->seq : r->last->seq,
+                        .before = asked->seq,
                         .limit = RECALL_LIMIT };
     *c = (tool_call){
         .id = numbered(st, STR("call_"), new_id(st)), .name = STR("recall"), .args_ok = true, .recall = a
@@ -807,12 +804,12 @@ static parts recall_result(step *st, const run *r, const message *m, const recal
     for (size_t i = 0; i < m->npassages; i++)
         matches += m->passages[i].match;
     if (matches == 0)
-        return one_text(st, STR("Nothing in the part of this conversation you no longer see matches the question. "
+        return one_text(st, STR("Nothing earlier in this conversation matches the question. "
                                 "Answer from what you can see, or say that you do not know."));
     size_t room = (size_t)recall_bytes(st, r) / matches;
     long *shown = arena_alloc(st->mem.scratch, 2 * m->npassages * sizeof *shown);
     size_t nshown = 0;
-    str out = STR("Passages from the part of this conversation you no longer see, best match first:");
+    str out = STR("Passages from earlier in this conversation, best match first:");
     for (size_t i = 0; shown != NULL && i < m->npassages; i++) {
         const passage *p = &m->passages[i], *q = p->match ? partner_of(m, p) : NULL;
         bool again = false;
