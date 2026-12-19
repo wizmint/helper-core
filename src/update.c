@@ -15,20 +15,20 @@ typedef struct {
     const turn *restored_last;
 } step;
 
-static effect *emit(step *st, effect_kind kind, str run)
+static effect *emit(step *st, effect_kind kind, str run_id)
 {
     effect *e = &st->sink;
     if (st->fx->n < CORE_MAX_EFFECTS)
         e = &st->fx->at[st->fx->n++];
     else
         st->failed = true;
-    *e = (effect){ .kind = kind, .run = run, .ok = true };
+    *e = (effect){ .kind = kind, .run = run_id, .ok = true };
     return e;
 }
 
-static void show(step *st, str run, show_event event, str text)
+static void show(step *st, str run_id, show_event event, str text)
 {
-    effect *e = emit(st, EFFECT_SHOW, run);
+    effect *e = emit(st, EFFECT_SHOW, run_id);
     e->event = event;
     e->text = text;
 }
@@ -1008,9 +1008,9 @@ static void on_stop(step *st, const message *m)
         stop_run(st, r);
 }
 
-static void note(step *st, str run, str text)
+static void note(step *st, str run_id, str text)
 {
-    show(st, run, SHOW_NOTE, text);
+    show(st, run_id, SHOW_NOTE, text);
 }
 
 enum { MEMORY_MAX = 100000, MEMORY_WRONG = -2 };
