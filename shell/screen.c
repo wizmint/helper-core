@@ -78,7 +78,7 @@ void help_entry(const char *name, const char *text)
     enum { NAME_WIDTH = 21, LEAST = 24 };
     int cols = platform_columns(), width = cols - NAME_WIDTH - 1;
     int indent = NAME_WIDTH;
-    printf("%s%s%s", COMMAND, name, PLAIN);
+    printf("%s%s%s%s", BOLD, COMMAND, name, PLAIN);
     int used = (int)strlen(name);
     if (width < LEAST) {
         indent = 4;
@@ -89,6 +89,7 @@ void help_entry(const char *name, const char *text)
     } else {
         printf("%*s", NAME_WIDTH - used, "");
     }
+    fputs(COMMAND, stdout);
     int column = 0;
     const char *p = text;
     while (*p) {
@@ -112,7 +113,7 @@ void help_entry(const char *name, const char *text)
                 length++;
         }
         if (column > 0 && column + 1 + length > width) {
-            printf("\n%*s", indent, "");
+            printf("%s\n%*s%s", PLAIN, indent, "", COMMAND);
             column = 0;
         } else if (column > 0) {
             putchar(' ');
@@ -127,11 +128,11 @@ void help_entry(const char *name, const char *text)
             const char *close = strchr(q + 1, '`');
             if (close == NULL || close > p)
                 continue;
-            printf("%s%.*s%s", COMMAND, (int)(close - q - 1), q + 1, PLAIN);
+            printf("%.*s", (int)(close - q - 1), q + 1);
             q = close;
         }
     }
-    putchar('\n');
+    printf("%s\n", PLAIN);
 }
 
 void clear_screen(void)
