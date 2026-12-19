@@ -27,7 +27,7 @@
 #include <time.h>
 
 
-#include "chat.h"
+#include "chat_shell.h"
 #include "commands.h"
 #include "helper_core.h"
 #include "markup.h"

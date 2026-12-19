@@ -316,7 +316,7 @@ on macOS, Linux and Windows; it is not running yet (section 9).
 **The chat's files, by job.** `shell/chat_mode.c` runs the conversation and the effects that do work (loading and
 calling the model, tools); `commands.c` recognises commands and passes them to the core; `screen.c` holds the colors
 and the drawing (the wrapped `/help`, clearing); `messages.c` builds the JSON for the core and reads its effects;
-`settings.c` reads and writes the files the shell keeps for the core. `chat.h` is what they share.
+`settings.c` reads and writes the files the shell keeps for the core. `chat_shell.h` is what they share.
 
 ## 13. Open questions
 

@@ -2,7 +2,7 @@
 #ifndef HELPER_COMMANDS_H
 #define HELPER_COMMANDS_H
 
-#include "chat.h"
+#include "chat_shell.h"
 
 /* Any line starting with "/" and a letter: it never goes to the model. */
 int is_command(const char *line);
