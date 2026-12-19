@@ -322,6 +322,7 @@ static long fit_context(step *st, run *r, const turn **from)
             cut--;
     }
     r->first = list[cut];
+    r->ahead_failed = false;
     *from = list[cut];
     total = 0;
     for (size_t j = cut; j < n; j++)
@@ -403,6 +404,8 @@ static void call_model(step *st, run *r)
     e->slot = 0;
 }
 
+static void compact_ahead(step *st, run *r);
+
 static void end_turn(step *st, run *r, str error)
 {
     r->phase = RUN_IDLE;
@@ -411,6 +414,7 @@ static void end_turn(step *st, run *r, str error)
     if (error.n)
         show(st, r->id, SHOW_ERROR, error);
     show(st, r->id, SHOW_DONE, (str){ NULL, 0 });
+    compact_ahead(st, r);
 }
 
 static void answer_all(step *st, run *r, tool_calls calls, str why)
@@ -588,9 +592,11 @@ static void summarize(step *st, run *r, const turn *from, const turn *to)
     *t = (turn){ .kind = TURN_USER, .content = { at, 1 }, .tokens = -1 };
     r->phase = RUN_SUMMARIZING;
     r->summary_effect = new_id(st);
-    show(st, r->id, SHOW_COMPACTING, (str){ NULL, 0 });
+    if (!r->ahead)
+        show(st, r->id, SHOW_COMPACTING, (str){ NULL, 0 });
     effect *e = emit(st, EFFECT_CALL_MODEL, r->id);
     e->id = r->summary_effect;
+    e->background = r->ahead;
     e->first = e->last = t;
     e->system = STR(SUMMARIZER);
     e->role = STR("fast");
@@ -603,6 +609,18 @@ static void summary_dropped(step *st, run *r, str why)
 {
     r->phase = RUN_IDLE;
     r->summary_effect = 0;
+    if (r->ahead) {
+        r->ahead = false;
+        r->ahead_failed = true;
+        r->compact_to = NULL;
+        note(st, r->id,
+             said(st, STR("compacting ahead did not work, so it waits until the conversation is full: "), why));
+        if (r->answer_after) {
+            r->answer_after = false;
+            call_model(st, r);
+        }
+        return;
+    }
     if (r->compact_to != NULL) {
         r->compact_to = NULL;
         note(st, r->id, said(st, STR("the conversation was not compacted: "), why));
@@ -629,12 +647,19 @@ static void summarized(step *st, run *r, const message *m)
     r->phase = RUN_IDLE;
     r->summary_effect = 0;
     const turn *to = r->compact_to;
+    bool ahead = r->ahead, answer = r->answer_after;
     if (to != NULL)
         r->first = to;
     r->compact_to = NULL;
+    r->ahead = r->answer_after = false;
     effect *e = emit(st, EFFECT_SAVE_SUMMARY, r->id);
     e->content = r->summary;
     e->value = r->first != NULL ? r->first->seq : 0;
+    if (ahead) {
+        if (answer)
+            call_model(st, r);
+        return;
+    }
     if (to != NULL) {
         show(st, r->id, SHOW_DONE, (str){ NULL, 0 });
         return;
@@ -667,8 +692,10 @@ static run *begin_turn(step *st, const message *m, turn **added)
         return NULL;
     }
     run *r = open_run(st, m);
-    if (r != NULL && r->phase != RUN_IDLE) {
-        show(st, r->id, SHOW_ERROR, STR("a turn is already running"));
+    bool queue = r != NULL && r->ahead && !r->answer_after && added == NULL;
+    if (r != NULL && r->phase != RUN_IDLE && !queue) {
+        show(st, r->id, SHOW_ERROR,
+             r->ahead ? STR("wait for the compacting to finish, or stop it first") : STR("a turn is already running"));
         return NULL;
     }
     if (r == NULL)
@@ -683,13 +710,15 @@ static run *begin_turn(step *st, const message *m, turn **added)
     r->repeats = 0;
     r->retried = false;
     r->last_calls = 0;
+    if (queue)
+        r->answer_after = true;
     return r;
 }
 
 static void on_user_said(step *st, const message *m)
 {
     run *r = begin_turn(st, m, NULL);
-    if (r != NULL)
+    if (r != NULL && !r->answer_after)
         call_model(st, r);
 }
 
@@ -1054,8 +1083,11 @@ static void stop_run(step *st, run *r)
     effect *e = emit(st, EFFECT_CANCEL, r->id);
     if (r->phase == RUN_SUMMARIZING && r->compact_to != NULL) {
         e->cancel[e->ncancel++] = r->summary_effect;
+        if (r->answer_after)
+            placeholder(st, r, STR("(the user stopped this reply)"));
         r->compact_to = NULL;
         r->summary_effect = 0;
+        r->ahead = r->answer_after = false;
     } else if (r->phase == RUN_WAITING_MODEL || r->phase == RUN_SUMMARIZING) {
         e->cancel[e->ncancel++] = r->phase == RUN_SUMMARIZING ? r->summary_effect : r->model_effect;
         placeholder(st, r, STR("(the user stopped this reply)"));
@@ -1200,12 +1232,51 @@ static bool compact_of(str s, bool *on)
     return false;
 }
 
+enum { AHEAD_OF_FOUR = 3 };
+
+/* Once what is sent passes three quarters of the room, the cut fit_context would make when it is full is summarized
+   now, while the user reads the reply, so that nobody waits for it later. The turns move only when the summary is
+   in, and a message sent meanwhile waits behind it. */
+static void compact_ahead(step *st, run *r)
+{
+    const core_state *s = st->s;
+    if (!s->compact_auto || s->memory >= 0 || r->forgotten != NULL || r->ahead_failed || r->phase != RUN_IDLE)
+        return;
+    long budget = turns_budget(st, r), total = 0;
+    const turn *start = view_start(s, r);
+    for (const turn *t = r->last; t != NULL; t = t->prev) {
+        total += turn_tokens(t);
+        if (t == start)
+            break;
+    }
+    if (budget <= 0 || total * 4 <= budget * AHEAD_OF_FOUR)
+        return;
+    const turn *to = NULL;
+    long kept = 0;
+    for (const turn *t = r->last; t != NULL && t != start; t = t->prev) {
+        kept += turn_tokens(t);
+        if (kept > budget / 2)
+            break;
+        if (t->kind == TURN_USER)
+            to = t;
+    }
+    if (to == NULL)
+        to = latest_user(r);
+    if (to == NULL || to == start)
+        return;
+    r->compact_to = to;
+    r->ahead = true;
+    summarize(st, r, start, to);
+}
+
 static void compact_now(step *st, const message *m)
 {
     run *r = find_run(st->s, m->run);
     const turn *to = r != NULL ? latest_user(r) : NULL;
     if (r != NULL && r->phase != RUN_IDLE) {
-        show(st, r->id, SHOW_ERROR, STR("wait for the reply to finish, or stop it first"));
+        show(st, r->id, SHOW_ERROR,
+             r->ahead ? STR("wait for the compacting to finish, or stop it first")
+                      : STR("wait for the reply to finish, or stop it first"));
         return;
     }
     if (st->s->memory >= 0 || (r != NULL && r->forgotten != NULL)) {
@@ -1371,7 +1442,9 @@ static run *idle_run(step *st, const message *m, str nothing)
         return NULL;
     }
     if (r->phase != RUN_IDLE) {
-        show(st, r->id, SHOW_ERROR, STR("wait for the reply to finish, or stop it first"));
+        show(st, r->id, SHOW_ERROR,
+             r->ahead ? STR("wait for the compacting to finish, or stop it first")
+                      : STR("wait for the reply to finish, or stop it first"));
         return NULL;
     }
     return r;

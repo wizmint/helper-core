@@ -19,6 +19,12 @@ void platform_drop_typed_ahead(void);
 
 void platform_on_interrupt(void (*handler)(void));
 
+/* A thread for work that runs while the chat waits for input. Ctrl-C always goes to the thread that reads input. */
+typedef struct platform_thread platform_thread;
+platform_thread *platform_thread_start(void (*run)(void *), void *arg);
+void platform_thread_join(platform_thread *t);
+void platform_sleep_ms(int ms);
+
 typedef struct platform_dir platform_dir;
 platform_dir *platform_dir_open(const char *path);
 const char *platform_dir_next(platform_dir *d);

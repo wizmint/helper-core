@@ -798,6 +798,8 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
             yyjson_mut_obj_add_bool(d, o, "think", true);
         if (e->summarize)
             yyjson_mut_obj_add_str(d, o, "purpose", "summary");
+        if (e->background)
+            yyjson_mut_obj_add_bool(d, o, "background", true);
         yyjson_mut_obj_add_val(d, o, "request", write_request(d, scratch, e));
         break;
     case EFFECT_RUN_TOOL: yyjson_mut_obj_add_val(d, o, "call", write_call(d, &e->call)); break;

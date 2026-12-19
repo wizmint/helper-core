@@ -68,6 +68,48 @@ static BOOL WINAPI on_control(DWORD type)
     return TRUE;
 }
 
+struct platform_thread {
+    HANDLE handle;
+    void (*run)(void *);
+    void *arg;
+};
+
+static DWORD WINAPI thread_main(LPVOID p)
+{
+    platform_thread *t = p;
+    t->run(t->arg);
+    return 0;
+}
+
+platform_thread *platform_thread_start(void (*run)(void *), void *arg)
+{
+    platform_thread *t = malloc(sizeof *t);
+    if (t == NULL)
+        return NULL;
+    t->run = run;
+    t->arg = arg;
+    t->handle = CreateThread(NULL, 0, thread_main, t, 0, NULL);
+    if (t->handle == NULL) {
+        free(t);
+        return NULL;
+    }
+    return t;
+}
+
+void platform_thread_join(platform_thread *t)
+{
+    if (t == NULL)
+        return;
+    WaitForSingleObject(t->handle, INFINITE);
+    CloseHandle(t->handle);
+    free(t);
+}
+
+void platform_sleep_ms(int ms)
+{
+    Sleep((DWORD)ms);
+}
+
 void platform_on_interrupt(void (*handler)(void))
 {
     interrupt_handler = handler;

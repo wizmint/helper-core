@@ -45,4 +45,5 @@ add_library(sqlite STATIC ${ROOT}/vendor/sqlite/sqlite3.c)
 target_include_directories(sqlite SYSTEM PUBLIC ${ROOT}/vendor/sqlite)
 target_compile_definitions(sqlite PRIVATE SQLITE_ENABLE_FTS5 SQLITE_THREADSAFE=0 SQLITE_OMIT_LOAD_EXTENSION
     SQLITE_DEFAULT_MEMSTATUS=0 SQLITE_DQS=0 SQLITE_OMIT_DEPRECATED SQLITE_OMIT_SHARED_CACHE)
-target_link_libraries(helper PRIVATE helpercore llama-common sqlite)
+find_package(Threads REQUIRED)
+target_link_libraries(helper PRIVATE helpercore llama-common sqlite Threads::Threads)

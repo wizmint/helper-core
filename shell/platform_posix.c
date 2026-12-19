@@ -4,6 +4,8 @@
 #include "platform.h"
 
 #include <dirent.h>
+#include <pthread.h>
+#include <time.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <signal.h>
@@ -66,6 +68,53 @@ static void on_signal(int sig)
 {
     (void)sig;
     interrupt_handler();
+}
+
+struct platform_thread {
+    pthread_t id;
+    void (*run)(void *);
+    void *arg;
+};
+
+static void *thread_main(void *p)
+{
+    platform_thread *t = p;
+    t->run(t->arg);
+    return NULL;
+}
+
+platform_thread *platform_thread_start(void (*run)(void *), void *arg)
+{
+    platform_thread *t = malloc(sizeof *t);
+    if (t == NULL)
+        return NULL;
+    t->run = run;
+    t->arg = arg;
+    sigset_t block, was;
+    sigemptyset(&block);
+    sigaddset(&block, SIGINT);
+    pthread_sigmask(SIG_BLOCK, &block, &was);
+    int failed = pthread_create(&t->id, NULL, thread_main, t);
+    pthread_sigmask(SIG_SETMASK, &was, NULL);
+    if (failed) {
+        free(t);
+        return NULL;
+    }
+    return t;
+}
+
+void platform_thread_join(platform_thread *t)
+{
+    if (t == NULL)
+        return;
+    pthread_join(t->id, NULL);
+    free(t);
+}
+
+void platform_sleep_ms(int ms)
+{
+    struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000L };
+    nanosleep(&ts, NULL);
 }
 
 void platform_on_interrupt(void (*handler)(void))

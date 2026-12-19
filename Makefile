@@ -4,9 +4,11 @@ CFLAGS ?= -O2 -g
 SAN ?=
 EXE :=
 PLATFORM := posix
+THREADS := -pthread
 ifeq ($(OS),Windows_NT)
 EXE := .exe
 PLATFORM := windows
+THREADS :=
 endif
 
 YYJSON_FLAGS := -DYYJSON_DISABLE_FILE=1 -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_DISABLE_UTILS=1 \
@@ -49,7 +51,7 @@ $(BUILD)/platform.o: shell/platform_$(PLATFORM).c shell/platform.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(SAN) -c $< -o $@
 
 $(BIN): $(BUILD)/cli.o $(BUILD)/platform.o $(LIB)
-	$(CC) $(SAN) -o $@ $(BUILD)/cli.o $(BUILD)/platform.o $(LIB) -lm
+	$(CC) $(SAN) -o $@ $(BUILD)/cli.o $(BUILD)/platform.o $(LIB) -lm $(THREADS)
 
 PREFIX := $(BUILD)/check_prefix$(EXE)
 
@@ -79,7 +81,7 @@ fuzz:
 
 $(FAKE): $(SHELL_SRC) shell/*.h $(LIB) $(BUILD)/sqlite3.o
 	$(CC) $(CPPFLAGS) -Ishell -isystem vendor/sqlite -DHELPER_CHAT $(CFLAGS) $(WARN) -Wno-missing-prototypes $(SAN) \
-		-o $@ $(SHELL_SRC) $(BUILD)/sqlite3.o $(LIB) -lm
+		-o $@ $(SHELL_SRC) $(BUILD)/sqlite3.o $(LIB) -lm $(THREADS)
 
 shell-test: $(FAKE) $(BIN)
 	sh tests/shell/run.sh $(FAKE) $(BIN)

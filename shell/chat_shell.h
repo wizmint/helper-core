@@ -16,6 +16,8 @@ typedef struct {
     size_t n, cap;
 } text_buf;
 
+typedef struct background background;
+
 typedef struct {
     queue q;
     FILE *log;
@@ -32,6 +34,7 @@ typedef struct {
     int quiet;
     time_t compact_start;
     store *store;
+    background *ahead;
 } shell;
 
 int drain(shell *sh, helper_core *core);

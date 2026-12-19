@@ -393,8 +393,17 @@ written, while `memory` or `forget` keeps the model from the whole conversation,
   stays, and the user is told. Stop during it stops the turn.
 - The summary is sent only while `memory` is `auto` and nothing is forgotten: `forget` hides it with the turns, and
   `remember` brings both back.
-- Not yet: summarizing while the user reads the last reply, once the turns pass about three quarters of what fits, so
-  that nobody waits for it. It needs a turn the user's next message can wait behind.
+- Ahead of time: when a reply leaves what is sent past three quarters of what fits, the core summarizes the cut a
+  full context would make right away, while the user reads (`compact_ahead`). It is the same summary call, marked
+  `background: true` and with no `compacting` shown. The turns move only when the summary is in. A `user_said` that
+  arrives meanwhile waits behind it and is answered once the summary is in; commands that change the turns are
+  refused until then; `stop` stops it, and the waiting message's turn with it. One that fails is not tried again
+  until the context is full, where the summary is made as before. The chat runs it on a thread while you read and
+  type, and finishes it before acting on your next line, showing "compacting (5s)… 40%" only if it is still being
+  written; so the model is only ever used by one thread. Quitting stops it, and keeps it only if it was finished.
+  With input that is not a terminal it is written at the next line instead, so tests never depend on timing. So the
+  conversation goes from full to half, fills to three quarters, is summarized while you read, and only waits if you
+  answer faster than the model summarizes (MemGPT, Packer et al. 2023, flushes about half the same way).
 
 **`/recall <question>` finds what was said earlier.** The `recall(run, parts)` message adds the question as a
 user turn and, without asking the model, a call to a built-in tool `recall`. The model then answers the question from

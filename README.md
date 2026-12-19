@@ -36,7 +36,7 @@ make lint       # clang-tidy with the rules in .clang-tidy; any finding fails (T
 make format     # clang-format every file to .clang-format; make format-check only reports (FORMAT=...)
 ```
 
-`make test` runs 46 recorded sessions: 27 through the core alone (each also with memory reclaimed after every message,
+`make test` runs 47 recorded sessions: 28 through the core alone (each also with memory reclaimed after every message,
 and replayed from its log), and 19 through the chat on a scripted fake model. Then it checks every model call in them
 keeps the start of the request the same, so llama.cpp's prompt cache keeps working.
 
@@ -58,7 +58,7 @@ In the chat:
 | `/help` | the list of commands, taken off the screen again when you send your next message |
 | `/memory N` | send the model only your new message and the last N exchanges; `/memory 0` only the new message; `/memory auto` as much as fits (the default) |
 | `/tools` | list the tools offered; `/tools off` and `/tools on` |
-| `/compact` | `/compact` alone summarizes the conversation now, all but your last exchange; `/compact off` (the default) drops the oldest part of a conversation too long for the model; `/compact auto` has the model summarize it first |
+| `/compact` | `/compact` alone summarizes the conversation now, all but your last exchange; `/compact off` (the default) drops the oldest part of a conversation too long for the model; `/compact auto` has the model summarize it, starting in the background once the conversation is three quarters full, so you rarely wait |
 | `/recall Q` | search the whole conversation, also what the model no longer sees, and answer Q from it; `/recall` alone says how much it can search |
 | `/new` | a new conversation: deletes the old one from this computer and the model's cache, and clears the screen |
 | `/forget`, `/remember` | the model forgets the conversation so far, or gets it back, as much as fits |

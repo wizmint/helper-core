@@ -1,6 +1,7 @@
 #include "chat_mode.h"
 
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -260,9 +261,133 @@ static void progress(void *ctx, const char *reasoning, const char *text, int tok
     fflush(stdout);
 }
 
+static void report(shell *sh, const char *run, uint64_t id, generate_status status, char *reply,
+                   const generate_info *info, const char *err);
+
+/* A summary made ahead runs on a thread while the user reads and types. The chat finishes it, and tells the core,
+   before it acts on the next line typed, so the model is only ever used by one thread at a time. */
+struct background {
+    platform_thread *thread;
+    char *request;
+    int max_tokens, think;
+    model_sampling sampling;
+    char run[64];
+    uint64_t id;
+    helper_model *model;
+    volatile sig_atomic_t stop;
+    atomic_int done, read, to_read;
+    generate_status status;
+    char *reply;
+    generate_info info;
+    char err[512];
+    time_t start, end;
+};
+
+static void ahead_progress(void *ctx, const char *reasoning, const char *text, int tokens, int read, int to_read)
+{
+    (void)reasoning;
+    (void)text;
+    background *b = ctx;
+    if (tokens == 0 && to_read > 0) {
+        atomic_store(&b->read, read);
+        atomic_store(&b->to_read, to_read);
+    }
+}
+
+static void ahead_main(void *arg)
+{
+    background *b = arg;
+    b->status = model_generate(b->model, b->request, b->max_tokens, &b->sampling, b->think, &b->stop, ahead_progress, b,
+                               &b->reply, &b->info, b->err, sizeof b->err);
+    b->end = time(NULL);
+    atomic_store(&b->done, 1);
+}
+
+static int start_ahead(shell *sh, yyjson_val *effect)
+{
+    background *b = calloc(1, sizeof *b);
+    if (b == NULL)
+        return 0;
+    b->request = yyjson_val_write(yyjson_obj_get(effect, "request"), 0, NULL);
+    b->max_tokens = yyjson_get_int(yyjson_obj_get(effect, "max_tokens"));
+    b->think = yyjson_get_bool(yyjson_obj_get(effect, "think"));
+    b->sampling = read_sampling(yyjson_obj_get(effect, "sampling"));
+    snprintf(b->run, sizeof b->run, "%s", str_of(effect, "run"));
+    b->id = id_of(effect);
+    b->model = sh->model;
+    b->start = time(NULL);
+    if (b->request != NULL && platform_stdin_is_terminal())
+        b->thread = platform_thread_start(ahead_main, b);
+    if (b->request == NULL || (b->thread == NULL && platform_stdin_is_terminal())) {
+        free(b->request);
+        free(b);
+        return 0;
+    }
+    sh->ahead = b;
+    return 1;
+}
+
+enum { AHEAD_QUIET_MS = 200, AHEAD_DRAW_MS = 200 };
+
+/* Waits for the summary made ahead, showing it as compacting if it is still being written, and passes the result
+   to the core. Ctrl-C while waiting stops it. Quitting stops it too, and keeps it only if it was finished. When
+   input is not a terminal, nobody reads meanwhile: it is written here, so what the chat prints never depends on
+   timing. */
+static int finish_ahead(shell *sh, helper_core *core, int quitting)
+{
+    background *b = sh->ahead;
+    if (b == NULL)
+        return 1;
+    if (quitting)
+        b->stop = 1;
+    if (b->thread == NULL) {
+        b->status = GENERATE_STOPPED;
+        if (!quitting) {
+            sh->compact_start = b->start;
+            compacting(sh, 0, 0);
+            ahead_main(b);
+            fputs("\r\033[K", stderr);
+            sh->counting = 0;
+        }
+        atomic_store(&b->done, 1);
+    }
+    for (int waited = 0; !atomic_load(&b->done) && waited < AHEAD_QUIET_MS; waited += 10)
+        platform_sleep_ms(10);
+    if (!atomic_load(&b->done)) {
+        interrupted = 0;
+        generating = 1;
+        while (!atomic_load(&b->done)) {
+            if (interrupted)
+                b->stop = 1;
+            int to_read = atomic_load(&b->to_read), read = atomic_load(&b->read);
+            fprintf(stderr, "\r\033[K  %scompacting (%lds)…", NOTE, (long)(time(NULL) - b->start));
+            if (to_read > 0 && read < to_read)
+                fprintf(stderr, " %d%%", read * 100 / to_read);
+            fputs(PLAIN, stderr);
+            fflush(stderr);
+            platform_sleep_ms(AHEAD_DRAW_MS);
+        }
+        generating = 0;
+        fputs("\r\033[K", stderr);
+    }
+    platform_thread_join(b->thread);
+    sh->ahead = NULL;
+    if (b->status == GENERATE_DONE && !quitting)
+        printf("  %scompacted (%lds)%s\n", NOTE, (long)(b->end - b->start), PLAIN);
+    if (!quitting || b->status == GENERATE_DONE)
+        report(sh, b->run, b->id, b->status, b->reply, &b->info, b->err);
+    free(b->reply);
+    free(b->request);
+    free(b);
+    return drain(sh, core);
+}
+
 static void call(shell *sh, yyjson_val *effect)
 {
     const char *run = str_of(effect, "run");
+    if (yyjson_get_bool(yyjson_obj_get(effect, "background")) && sh->model != NULL && sh->ahead == NULL
+        && start_ahead(sh, effect))
+        return;
     char *request = yyjson_val_write(yyjson_obj_get(effect, "request"), 0, NULL);
     char *reply = NULL, err[512] = "";
     generate_info info = { 0, 0, 0 };
@@ -292,7 +417,13 @@ static void call(shell *sh, yyjson_val *effect)
         printf("\n");
     if (summary && status == GENERATE_DONE)
         printf("  %scompacted (%lds)%s\n", NOTE, (long)(time(NULL) - sh->compact_start), PLAIN);
+    report(sh, run, id_of(effect), status, reply, &info, err);
+    free(reply);
+}
 
+static void report(shell *sh, const char *run, uint64_t id, generate_status status, char *reply,
+                   const generate_info *info, const char *err)
+{
     yyjson_mut_val *root;
     yyjson_mut_doc *d;
     if (status == GENERATE_STOPPED) {
@@ -302,27 +433,28 @@ static void call(shell *sh, yyjson_val *effect)
     } else if (status == GENERATE_FAILED) {
         d = message("model_failed", &root);
         yyjson_mut_obj_add_strcpy(d, root, "run", run);
-        yyjson_mut_obj_add_uint(d, root, "re", id_of(effect));
+        yyjson_mut_obj_add_uint(d, root, "re", id);
         yyjson_mut_obj_add_strcpy(d, root, "reason", err);
-        if (info.too_long)
+        if (info->too_long)
             yyjson_mut_obj_add_bool(d, root, "too_long", true);
     } else {
         d = message("model_replied", &root);
         yyjson_mut_obj_add_strcpy(d, root, "run", run);
-        yyjson_mut_obj_add_uint(d, root, "re", id_of(effect));
+        yyjson_mut_obj_add_uint(d, root, "re", id);
         yyjson_mut_obj_add_strcpy(d, root, "model", sh->model_name);
-        yyjson_doc *r = yyjson_read(reply, strlen(reply), 0);
+        yyjson_doc *r = reply != NULL ? yyjson_read(reply, strlen(reply), 0) : NULL;
+        yyjson_val *got = yyjson_doc_get_root(r);
         size_t i, max;
         yyjson_val *k, *v;
-        yyjson_obj_foreach (yyjson_doc_get_root(r), i, max, k, v)
-            yyjson_mut_obj_add(root, yyjson_val_mut_copy(d, k), yyjson_val_mut_copy(d, v));
+        if (yyjson_is_obj(got))
+            yyjson_obj_foreach (got, i, max, k, v)
+                yyjson_mut_obj_add(root, yyjson_val_mut_copy(d, k), yyjson_val_mut_copy(d, v));
         yyjson_doc_free(r);
-        if (info.cut_off)
+        if (info->cut_off)
             yyjson_mut_obj_add_bool(d, root, "cut_off", true);
     }
-    if (status != GENERATE_STOPPED && info.prompt_tokens > 0)
-        yyjson_mut_obj_add_int(d, root, "prompt_tokens", info.prompt_tokens);
-    free(reply);
+    if (status != GENERATE_STOPPED && info->prompt_tokens > 0)
+        yyjson_mut_obj_add_int(d, root, "prompt_tokens", info->prompt_tokens);
     push(&sh->q, finish(d, root));
 }
 
@@ -442,6 +574,11 @@ static int deliver(shell *sh, helper_core *core, char *msg)
     yyjson_doc *doc = yyjson_read(result, strlen(result), 0);
     helper_core_free_str(result);
     yyjson_val *effects = doc != NULL ? yyjson_obj_get(yyjson_doc_get_root(doc), "effects") : NULL;
+    if (!yyjson_is_arr(effects)) {
+        fputs("helper: the core's answer could not be read\n", stderr);
+        yyjson_doc_free(doc);
+        return 0;
+    }
     size_t i, max;
     yyjson_val *e;
     yyjson_arr_foreach (effects, i, max, e) {
@@ -603,6 +740,9 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
         sh.help_rows = 0;
         if (is_quit(line))
             break;
+        ok = finish_ahead(&sh, core, 0);
+        if (!ok)
+            break;
         if (is_command(line)) {
             ok = command(&sh, core, line);
             continue;
@@ -614,6 +754,7 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
         add_text_parts(d, root, line);
         ok = push(&sh.q, finish(d, root)) && drain(&sh, core);
     }
+    finish_ahead(&sh, core, 1);
     printf("\n");
     free(line);
     model_free(sh.model);

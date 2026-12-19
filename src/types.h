@@ -149,6 +149,9 @@ typedef struct {
     long next_seq;
     const turn *sent_from;
     const turn *compact_to;
+    bool ahead;
+    bool answer_after;
+    bool ahead_failed;
     bool retried;
     bool shrink;
 } run;
@@ -326,6 +329,7 @@ typedef struct {
     sampling sampling;
     bool think;
     bool summarize;
+    bool background;
     int slot;
     tool_call call;
     uint64_t cancel[CORE_MAX_CALLS + 1];
