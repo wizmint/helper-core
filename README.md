@@ -31,7 +31,7 @@ make            # build/libhelpercore.a and the terminal shell, build/helper
 make test       # the sessions in tests/cases, and replaying each one's log
 make check      # the core links against nothing that reaches the outside world
 make sanitize   # the tests under AddressSanitizer and UndefinedBehaviorSanitizer
-make fuzz-run   # libFuzzer on the core for 10 minutes (FUZZ_TIME=seconds); needs LLVM's clang: CC=.../bin/clang
+make fuzz-run   # libFuzzer on the core for 10 minutes (FUZZ_TIME=seconds); uses LLVM's clang if found, or FUZZ_CC=.../bin/clang
 make lint       # clang-tidy with the rules in .clang-tidy; any finding fails (TIDY=.../bin/clang-tidy)
 make format     # clang-format every file to .clang-format; make format-check only reports (FORMAT=...)
 ```

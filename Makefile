@@ -62,9 +62,13 @@ sanitize:
 	$(MAKE) BUILD=build/san SAN="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" test
 
 FUZZ_SAN := -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all
+LLVM_CLANG = $(firstword $(wildcard /opt/homebrew/opt/llvm/bin/clang /usr/local/opt/llvm/bin/clang \
+	$(HOME)/.local/share/llvm-*/bin/clang))
+MAC_SDK = $(shell xcrun --show-sdk-path 2>/dev/null)
+FUZZ_CC ?= $(if $(LLVM_CLANG),$(LLVM_CLANG)$(if $(MAC_SDK), -isysroot $(MAC_SDK)),$(CC))
 fuzz:
-	$(MAKE) BUILD=build/fuzz SAN="-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all" $(CORE_OBJS:$(BUILD)/%=build/fuzz/%)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(FUZZ_SAN) -Ishell -o build/fuzz/fuzz_send \
+	$(MAKE) BUILD=build/fuzz CC="$(FUZZ_CC)" SAN="-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all" $(CORE_OBJS:$(BUILD)/%=build/fuzz/%)
+	$(FUZZ_CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(FUZZ_SAN) -Ishell -o build/fuzz/fuzz_send \
 		fuzz/fuzz_send.c $(CORE_OBJS:$(BUILD)/%=build/fuzz/%) -lm
 
 $(FAKE): $(SHELL_SRC) shell/*.h $(LIB) $(BUILD)/sqlite3.o
