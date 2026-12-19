@@ -10,6 +10,7 @@
 
 #include "chat_shell.h"
 #include "commands.h"
+#include "editor.h"
 #include "helper_core.h"
 #include "markup.h"
 #include "messages.h"
@@ -642,7 +643,7 @@ int drain(shell *sh, helper_core *core)
     return 1;
 }
 
-enum { READ_LINE, READ_NONE, READ_TOO_LONG, READ_FAILED };
+enum { READ_LINE, READ_NONE, READ_TOO_LONG, READ_FAILED, READ_CLEARED };
 enum { LINE_MOST = 1 << 20 };
 
 /* One whole line, however long, so a long pasted message is never split in two. A line over LINE_MOST is read to
@@ -679,6 +680,71 @@ static int read_line(char **line, size_t *cap)
     return READ_LINE;
 }
 
+static void draw(editor *e, editor_text *out)
+{
+    out->n = 0;
+    editor_draw(e, platform_columns(), platform_rows() - 1, BOLD, YOU, PLAIN, out);
+    if (out->p != NULL)
+        fwrite(out->p, 1, out->n, stdout);
+    fflush(stdout);
+}
+
+/* The prompt at a terminal: the line editor, in raw mode with bracketed paste, so a pasted message stays one
+   message and a line can be as long as needed. Ctrl-C clears what was typed; Ctrl-D on nothing quits. */
+static int edit_line(editor *e, char **line, size_t *cap)
+{
+    if (!platform_raw(true))
+        return READ_FAILED;
+    static editor_text out;
+    editor_start(e);
+    fputs("\033[?2004h", stdout);
+    draw(e, &out);
+    int result = READ_LINE;
+    for (;;) {
+        char buf[4096];
+        long k = platform_read_input(buf, sizeof buf);
+        if (k <= 0) {
+            result = READ_NONE;
+            break;
+        }
+        editor_status st = EDITOR_GOING;
+        for (long i = 0; i < k && st == EDITOR_GOING; i++) {
+            st = editor_key(e, (unsigned char)buf[i]);
+            if (st == EDITOR_REDRAW_ALL) {
+                fputs("\033[H\033[2J", stdout);
+                e->drawn_row = 0;
+                st = EDITOR_GOING;
+            }
+        }
+        if (st == EDITOR_END) {
+            result = READ_NONE;
+            break;
+        }
+        if (st == EDITOR_SUBMIT || st == EDITOR_CLEAR) {
+            e->at = e->text.n;
+            draw(e, &out);
+            result = st == EDITOR_CLEAR ? READ_CLEARED : e->too_long ? READ_TOO_LONG : READ_LINE;
+            break;
+        }
+        draw(e, &out);
+    }
+    fputs("\r\n\033[?2004l", stdout);
+    fflush(stdout);
+    platform_raw(false);
+    size_t n = e->text.n;
+    if (*cap < n + 1) {
+        char *grown = realloc(*line, n + 1);
+        if (grown == NULL)
+            return READ_FAILED;
+        *line = grown;
+        *cap = n + 1;
+    }
+    if (n > 0)
+        memcpy(*line, e->text.p, n);
+    (*line)[n] = '\0';
+    return result;
+}
+
 int chat_main(helper_core *core, const char *models_dir, const char *registry_path, const char *settings_path,
               const char *store_path, FILE *log, int think)
 {
@@ -708,15 +774,25 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
         ok = push(&sh.q, saved) && drain(&sh, core);
     char *line = NULL;
     size_t cap = 0;
+    editor ed = { 0 };
+    int editing = platform_stdin_is_terminal() && platform_stdout_is_terminal();
     while (ok) {
         if (sh.stopped)
             platform_drop_typed_ahead();
         sh.stopped = 0;
-        printf("\n%s›%s %s", BOLD, PLAIN, YOU);
-        fflush(stdout);
-        at_prompt = 0;
-        int got = read_line(&line, &cap);
-        printf("%s", PLAIN);
+        printf("\n");
+        int got;
+        if (editing) {
+            got = edit_line(&ed, &line, &cap);
+            if (got == READ_CLEARED)
+                continue;
+        } else {
+            printf("%s›%s %s", BOLD, PLAIN, YOU);
+            fflush(stdout);
+            at_prompt = 0;
+            got = read_line(&line, &cap);
+            printf("%s", PLAIN);
+        }
         if (got == READ_NONE && at_prompt) {
             clearerr(stdin);
             putchar('\n');
@@ -736,6 +812,8 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
                 sh.help_rows += prompt_rows("") + 1;
             continue;
         }
+        if (editing)
+            editor_remember(&ed, line);
         erase_above(sh.help_rows, line);
         sh.help_rows = 0;
         if (is_quit(line))
@@ -757,6 +835,7 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
     finish_ahead(&sh, core, 1);
     printf("\n");
     free(line);
+    editor_free(&ed);
     model_free(sh.model);
     store_close(sh.store);
     free(sh.q.items);

@@ -52,6 +52,57 @@ int platform_columns(void)
     return cols > 0 ? cols : 80;
 }
 
+int platform_rows(void)
+{
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    if (!GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info))
+        return 24;
+    int rows = info.srWindow.Bottom - info.srWindow.Top + 1;
+    return rows > 0 ? rows : 24;
+}
+
+static DWORD cooked;
+static bool is_raw;
+
+static void put_back(void)
+{
+    if (is_raw)
+        SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), cooked);
+    is_raw = false;
+}
+
+bool platform_raw(bool on)
+{
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    if (!on) {
+        put_back();
+        return true;
+    }
+    if (is_raw)
+        return true;
+    static bool saved;
+    if (!saved) {
+        if (!GetConsoleMode(in, &cooked))
+            return false;
+        saved = true;
+        atexit(put_back);
+    }
+    DWORD raw = (cooked & ~(DWORD)(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT))
+                | ENABLE_VIRTUAL_TERMINAL_INPUT;
+    if (!SetConsoleMode(in, raw))
+        return false;
+    is_raw = true;
+    return true;
+}
+
+long platform_read_input(char *buf, size_t n)
+{
+    DWORD got = 0;
+    if (!ReadFile(GetStdHandle(STD_INPUT_HANDLE), buf, (DWORD)n, &got, NULL))
+        return -1;
+    return (long)got;
+}
+
 void platform_drop_typed_ahead(void)
 {
     if (platform_stdin_is_terminal())

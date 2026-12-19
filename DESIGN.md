@@ -172,6 +172,13 @@ long tool instructions a model's chat template adds for them; a tool the model c
 the user turned them off. `tools(on)` brings them back, and `tools` alone lists them. It is saved like `memory`;
 the terminal shell has it as `/tools`.
 
+**The prompt** (`shell/editor.c`) is a line editor of its own, in raw mode with bracketed paste: a terminal in its
+usual mode cuts a line at 1,024 bytes and sends every pasted newline as Enter, so a paste would become many
+messages. The editor is pure: it takes the bytes the terminal sends and keeps the message and cursor, and its
+drawing is text it hands back, so `tests/editor` drives it with keys and checks what it draws; `make test` runs it.
+Characters are taken as one column wide, so wide ones (CJK, most emoji) can put the cursor off. The terminal is raw
+only while a message is being written, so Ctrl-C still stops a reply. History is kept for the session only.
+
 **A new conversation leaves nothing behind.** `end_run` forgets the run, asks for what was saved of it to be deleted
 (`delete_saved`, section 13), and when a model is loaded also asks for its cache to be emptied (`clear_cache`), so
 nothing of the old conversation stays on the device or in the model's memory. The terminal shell's `/new` sends it

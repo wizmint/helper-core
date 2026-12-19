@@ -4,6 +4,7 @@
 #include "platform.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <pthread.h>
 #include <time.h>
 #include <stdio.h>
@@ -54,6 +55,59 @@ int platform_columns(void)
     char *end = NULL;
     long n = env != NULL ? strtol(env, &end, 10) : 0;
     return env != NULL && *env != '\0' && *end == '\0' && n > 0 && n < 10000 ? (int)n : 80;
+}
+
+int platform_rows(void)
+{
+    struct winsize ws;
+    return ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0 ? ws.ws_row : 24;
+}
+
+static struct termios cooked;
+static bool is_raw, saved;
+
+static void put_back(void)
+{
+    if (is_raw)
+        tcsetattr(STDIN_FILENO, TCSANOW, &cooked);
+    is_raw = false;
+}
+
+bool platform_raw(bool on)
+{
+    if (!on) {
+        put_back();
+        return true;
+    }
+    if (is_raw)
+        return true;
+    if (!saved) {
+        if (tcgetattr(STDIN_FILENO, &cooked) != 0)
+            return false;
+        saved = true;
+        atexit(put_back);
+    }
+    struct termios raw = cooked;
+    raw.c_iflag &= ~(tcflag_t)(BRKINT | ICRNL | INLCR | ISTRIP | IXON);
+    raw.c_lflag &= ~(tcflag_t)(ECHO | ICANON | ISIG | IEXTEN);
+    raw.c_cflag |= CS8;
+    raw.c_cc[VMIN] = 1;
+    raw.c_cc[VTIME] = 0;
+    if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0)
+        return false;
+    is_raw = true;
+    return true;
+}
+
+long platform_read_input(char *buf, size_t n)
+{
+    for (;;) {
+        ssize_t got = read(STDIN_FILENO, buf, n);
+        if (got >= 0)
+            return (long)got;
+        if (errno != EINTR)
+            return -1;
+    }
 }
 
 void platform_drop_typed_ahead(void)

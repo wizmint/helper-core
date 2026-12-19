@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "editor.h"
 #include "platform.h"
 
 markup_style REPLY_STYLE = { .bold = "" }, REASONING_STYLE = { .bold = "" };
@@ -131,9 +132,7 @@ int help_entry(const char *name, const char *text)
 
 static int rows_of(const char *line)
 {
-    size_t cols = (size_t)platform_columns();
-    size_t rows = (2 + strlen(line) + cols - 1) / cols;
-    return rows > 0 ? (int)rows : 1;
+    return editor_rows(line, strlen(line), platform_columns());
 }
 
 int prompt_rows(const char *line)
@@ -143,9 +142,16 @@ int prompt_rows(const char *line)
 
 void erase_above(int rows, const char *line)
 {
-    if (!clearable || !platform_stdin_is_terminal() || rows <= 0)
+    int line_rows = rows_of(line);
+    if (!clearable || !platform_stdin_is_terminal() || rows <= 0 || line_rows >= platform_rows() - 1)
         return;
-    printf("\033[%dA\r\033[J%s›%s %s%s%s\n", rows + rows_of(line), BOLD, PLAIN, YOU, line, PLAIN);
+    printf("\033[%dA\r\033[J%s›%s %s", rows + line_rows, BOLD, PLAIN, YOU);
+    for (const char *c = line; *c; c++)
+        if (*c == '\n')
+            fputs("\n  ", stdout);
+        else
+            putchar(*c);
+    printf("%s\n", PLAIN);
 }
 
 void clear_screen(void)

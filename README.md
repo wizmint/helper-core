@@ -76,6 +76,12 @@ What you type is blue, commands and `/help` yellow, the model's thinking dark gr
 reports orange: notes, tool calls, "reading the conversation… 40%" while the model reads a long prompt, and
 "compacting (5s)…". A message can be as long as you like up to 1 MB; a pasted one stays one message.
 
+The prompt is a small line editor: Alt-Enter or Ctrl-J starts a new line, Enter sends, ←/→ and Home/End
+(Ctrl-A/Ctrl-E) move, Alt-←/→ by words, ↑/↓ move between the lines of a message and past it through what you sent
+before, Ctrl-U/Ctrl-K/Ctrl-W delete, Ctrl-L clears the screen, Ctrl-C clears what you typed and Ctrl-D on an empty
+prompt quits. A message taller than the window shows its last rows. When input is not a terminal, lines are read
+as they are.
+
 The model's sampling settings come from the app's model registry (`registry/models.json`, the makers'
 recommendations for known models, so nothing is fetched while you chat), else from its GGUF file when it has them.
 To set your own for a model, put a file beside it with the same name and `.json`, such as `Qwen3.5-2B-Q4_K_M.json`:
