@@ -4,17 +4,17 @@
 #include <stdlib.h>
 
 #include "codec.h"
-#include "compact.h"
+#include "reclaim.h"
 #include "update.h"
 
 enum { BLOCK = 64 * 1024 };
 
-static const size_t COMPACT_FLOOR = 4u << 20;
+static const size_t RECLAIM_FLOOR = 4u << 20;
 
 struct helper_core {
     arena keep;
     core_state state;
-    size_t compact_at;
+    size_t reclaim_at;
 };
 
 static void *grow(void *ctx, size_t size)
@@ -52,16 +52,16 @@ helper_core *helper_core_new(const char *config_json, const char **why)
         return NULL;
     }
     core_init(&c->state, &p);
-    c->compact_at = COMPACT_FLOOR;
+    c->reclaim_at = RECLAIM_FLOOR;
     return c;
 }
 
-int helper_core_compact(helper_core *c)
+int helper_core_reclaim(helper_core *c)
 {
     arena fresh;
     arena_init(&fresh, grow, release, NULL, BLOCK);
     core_state *next = malloc(sizeof *next);
-    if (next == NULL || !core_compact(&c->state, &fresh, next)) {
+    if (next == NULL || !core_reclaim(&c->state, &fresh, next)) {
         free(next);
         arena_reset(&fresh);
         return 0;
@@ -71,7 +71,7 @@ int helper_core_compact(helper_core *c)
     c->state = *next;
     free(next);
     size_t live = arena_size(&c->keep);
-    c->compact_at = live > COMPACT_FLOOR / 2 ? 2 * live : COMPACT_FLOOR;
+    c->reclaim_at = live > RECLAIM_FLOOR / 2 ? 2 * live : RECLAIM_FLOOR;
     return 1;
 }
 
@@ -131,8 +131,8 @@ char *helper_core_send(helper_core *c, const char *message_json)
         out = encode_effects(&scratch, fx);
     }
     arena_reset(&scratch);
-    if (arena_size(&c->keep) > c->compact_at)
-        (void)helper_core_compact(c);
+    if (arena_size(&c->keep) > c->reclaim_at)
+        (void)helper_core_reclaim(c);
     if (out == NULL)
         out = copy_text("{\"effects\":[{\"v\":1,\"kind\":\"error\",\"reason\":\"out of memory\"}]}");
     return out;

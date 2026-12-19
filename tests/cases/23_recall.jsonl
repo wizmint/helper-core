@@ -1,0 +1,16 @@
+# recall asks the shell to search the conversation for a question, as a tool call the core makes itself, then lets
+# the model answer from what came back. The search only looks before the question itself.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1003}
+{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"My name is Fiona."}],"tokens":10,"now":2000}
+{"v":1,"kind":"model_replied","run":"main","re":3,"parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":5,"now":2001}
+{"v":1,"kind":"recall","run":"main","parts":[],"now":2002}
+{"v":1,"kind":"recall","run":"main","parts":[{"type":"text","text":"What is my name?"}],"tokens":6,"now":2003}
+{"v":1,"kind":"tool_finished","run":"main","re":5,"ok":true,"parts":[{"type":"text","text":"On 2026-12-18 you said: My name is Fiona."}],"now":2004}
+{"v":1,"kind":"model_replied","run":"main","re":6,"parts":[{"type":"text","text":"Your name is Fiona."}],"tokens":6,"now":2005}
+# The question goes into the tool's arguments as JSON, quotes, backslashes and control characters escaped.
+{"v":1,"kind":"recall","run":"main","parts":[{"type":"text","text":"Did I say \"hi\\there\"\tor\nnot?"}],"now":2006}
+{"v":1,"kind":"recall","run":"main","parts":[{"type":"text","text":"again"}],"now":2007}
+{"v":1,"kind":"stop","run":"main","now":2008}

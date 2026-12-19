@@ -5,3 +5,4 @@
 A long [1;97mreply[22;39m [0m
 --- stderr
 --- exit 130
+--- conversation kept

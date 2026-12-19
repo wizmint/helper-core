@@ -1,0 +1,6 @@
+/recall
+/recall What is my name?
+/recall Do I like whisky?
+Hello
+/new
+/recall

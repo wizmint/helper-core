@@ -1,4 +1,4 @@
-#include "compact.h"
+#include "reclaim.h"
 
 typedef struct {
     arena *into;
@@ -77,7 +77,8 @@ static void copy_turns(copier *c, const run *in, run *out)
                       .call_id = text(c, t->call_id),
                       .model = text(c, t->model),
                       .adapter = text(c, t->adapter),
-                      .tokens = t->tokens };
+                      .tokens = t->tokens,
+                      .seq = t->seq };
         if (t == in->forgotten)
             out->forgotten = nt;
         if (newer != NULL)
@@ -91,7 +92,7 @@ static void copy_turns(copier *c, const run *in, run *out)
     out->first = newer;
 }
 
-bool core_compact(const core_state *in, arena *into, core_state *out)
+bool core_reclaim(const core_state *in, arena *into, core_state *out)
 {
     copier c = { .into = into };
     *out = *in;
@@ -135,6 +136,7 @@ bool core_compact(const core_state *in, arena *into, core_state *out)
             nr->calls[k].name = text(&c, r->calls[k].name);
             nr->calls[k].result = copy_parts(&c, r->calls[k].result);
         }
+        nr->summary = copy_parts(&c, r->summary);
         copy_turns(&c, r, nr);
     }
     return !c.failed;

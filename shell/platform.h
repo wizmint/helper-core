@@ -32,4 +32,6 @@ bool platform_settings_path(char *out, size_t n);
 
 bool platform_local_time(time_t t, struct tm *out);
 
+bool platform_private_file(const char *path);
+
 #endif

@@ -11,16 +11,18 @@ endif
 
 YYJSON_FLAGS := -DYYJSON_DISABLE_FILE=1 -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_DISABLE_UTILS=1 \
                 -DYYJSON_DISABLE_NON_STANDARD=1
+SQLITE_FLAGS := -DSQLITE_ENABLE_FTS5 -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DEFAULT_MEMSTATUS=0 \
+                -DSQLITE_DQS=0 -DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_SHARED_CACHE
 CPPFLAGS += -Iinclude -Isrc -Ivendor/yyjson $(YYJSON_FLAGS)
 WARN := -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Werror
 
-PURE := arena plan registry compact update
+PURE := arena plan registry reclaim update
 BOUNDARY := codec abi
 CORE_OBJS := $(addprefix $(BUILD)/,$(addsuffix .o,$(PURE) $(BOUNDARY))) $(BUILD)/yyjson.o
 LIB := $(BUILD)/libhelpercore.a
 BIN := $(BUILD)/helper$(EXE)
 FAKE := $(BUILD)/helper-fake$(EXE)
-SHELL_SRC := shell/cli.c shell/chat_mode.c shell/commands.c shell/messages.c shell/screen.c shell/settings.c shell/markup.c shell/tools.c shell/fake_model.c shell/platform_$(PLATFORM).c
+SHELL_SRC := shell/cli.c shell/chat_mode.c shell/commands.c shell/messages.c shell/screen.c shell/settings.c shell/markup.c shell/tools.c shell/store.c shell/fake_model.c shell/platform_$(PLATFORM).c
 
 all: $(LIB) $(BIN)
 
@@ -32,6 +34,9 @@ $(BUILD)/%.o: src/%.c src/*.h include/helper_core.h | $(BUILD)
 
 $(BUILD)/yyjson.o: vendor/yyjson/yyjson.c vendor/yyjson/yyjson.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 $(SAN) -c $< -o $@
+
+$(BUILD)/sqlite3.o: vendor/sqlite/sqlite3.c vendor/sqlite/sqlite3.h | $(BUILD)
+	$(CC) $(SQLITE_FLAGS) $(CFLAGS) -w $(SAN) -c $< -o $@
 
 $(BUILD)/cli.o: shell/cli.c shell/default_profile.h shell/platform.h include/helper_core.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(SAN) -c $< -o $@
@@ -62,9 +67,9 @@ fuzz:
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Wno-missing-prototypes $(FUZZ_SAN) -Ishell -o build-fuzz/fuzz_send \
 		fuzz/fuzz_send.c $(CORE_OBJS:$(BUILD)/%=build-fuzz/%) -lm
 
-$(FAKE): $(SHELL_SRC) shell/*.h $(LIB)
-	$(CC) $(CPPFLAGS) -Ishell -DHELPER_CHAT $(CFLAGS) $(WARN) -Wno-missing-prototypes $(SAN) \
-		-o $@ $(SHELL_SRC) $(LIB) -lm
+$(FAKE): $(SHELL_SRC) shell/*.h $(LIB) $(BUILD)/sqlite3.o
+	$(CC) $(CPPFLAGS) -Ishell -Ivendor/sqlite -DHELPER_CHAT $(CFLAGS) $(WARN) -Wno-missing-prototypes $(SAN) \
+		-o $@ $(SHELL_SRC) $(BUILD)/sqlite3.o $(LIB) -lm
 
 shell-test: $(FAKE) $(BIN)
 	sh tests/shell/run.sh $(FAKE) $(BIN)
@@ -87,7 +92,7 @@ fuzz-run: fuzz
 TIDY ?= clang-tidy
 FORMAT ?= clang-format
 SDK_PATH := $(shell xcrun --show-sdk-path 2>/dev/null)
-TIDY_FLAGS := -std=c11 -Iinclude -Isrc -Ishell -Ivendor/yyjson -DHELPER_CHAT -DYYJSON_DISABLE_FILE=1 $(if $(SDK_PATH),-isysroot $(SDK_PATH))
+TIDY_FLAGS := -std=c11 -Iinclude -Isrc -Ishell -Ivendor/yyjson -Ivendor/sqlite -DHELPER_CHAT -DYYJSON_DISABLE_FILE=1 $(if $(SDK_PATH),-isysroot $(SDK_PATH))
 LINT_SRC := $(filter-out shell/platform_windows.c,$(wildcard src/*.c shell/*.c fuzz/*.c))
 FORMAT_SRC := $(wildcard src/*.c src/*.h include/*.h shell/*.c shell/*.h shell/*.cpp fuzz/*.c)
 

@@ -38,7 +38,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         if (result == NULL)
             abort();
         helper_core_free_str(result);
-        (void)helper_core_compact(core);
+        (void)helper_core_reclaim(core);
         if (end == NULL)
             break;
         line = end + 1;

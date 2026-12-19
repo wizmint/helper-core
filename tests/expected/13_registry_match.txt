@@ -20,11 +20,14 @@
 < {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Hi"}],"now":2000}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Hi"}],"now":2000}}
 > {"v":1,"kind":"call_model","id":3,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.7,"top_p":0.8,"top_k":20,"min_p":0.02,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Hi"}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":0,"turn":{"role":"user","parts":[{"type":"text","text":"Hi"}]}}
 < {"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Hello."}],"now":2001}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Hello."}],"now":2001}}
 > {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"Hello."}]}
 > {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":1,"turn":{"role":"assistant","parts":[{"type":"text","text":"Hello."}]}}
 # Reasoning: the registry's thinking set over its own; temperature 1.0, top_p 0.95, top_k 20, min_p 0.02.
 < {"v":1,"kind":"user_said","run":"r1","think":true,"parts":[{"type":"text","text":"Why?"}],"now":2002}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","think":true,"parts":[{"type":"text","text":"Why?"}],"now":2002}}
 > {"v":1,"kind":"call_model","id":4,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0.02,"presence_penalty":0.0},"think":true,"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"Hi"}]},{"role":"assistant","parts":[{"type":"text","text":"Hello."}]},{"role":"user","parts":[{"type":"text","text":"Why?"}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":2,"turn":{"role":"user","parts":[{"type":"text","text":"Why?"}]}}

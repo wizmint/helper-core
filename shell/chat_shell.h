@@ -7,6 +7,7 @@
 #include "markup.h"
 #include "messages.h"
 #include "model.h"
+#include "store.h"
 
 typedef struct {
     char *p;
@@ -25,6 +26,8 @@ typedef struct {
     int counting;
     markup reply_marks, reasoning_marks;
     int stopped;
+    int quiet;
+    store *store;
 } shell;
 
 int drain(shell *sh, helper_core *core);

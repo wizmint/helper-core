@@ -16,9 +16,9 @@ static int usage(void)
 #ifdef HELPER_CHAT
         "usage: helper chat [--config FILE] [--models DIR] [--registry FILE] [--settings FILE] [--log FILE]\n"
         "                   [--think]\n"
-        "       helper drive [--config FILE] [--log FILE] [--compact]\n"
+        "       helper drive [--config FILE] [--log FILE] [--reclaim]\n"
 #else
-        "usage: helper drive [--config FILE] [--log FILE] [--compact]\n"
+        "usage: helper drive [--config FILE] [--log FILE] [--reclaim]\n"
 #endif
         "       helper replay [--config FILE] LOG\n",
         stderr);
@@ -130,7 +130,7 @@ int main(int argc, char **argv)
         return usage();
     const char *config_path = NULL, *log_path = NULL, *replay_path = NULL, *models_dir = "models";
     const char *registry_path = NULL, *settings_path = NULL;
-    int compact = 0;
+    int reclaim = 0;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--config") == 0 && i + 1 < argc)
             config_path = argv[++i];
@@ -142,8 +142,8 @@ int main(int argc, char **argv)
             settings_path = argv[++i];
         else if (chatting && strcmp(argv[i], "--think") == 0)
             think = 1;
-        else if (strcmp(argv[i], "--compact") == 0)
-            compact = 1;
+        else if (strcmp(argv[i], "--reclaim") == 0)
+            reclaim = 1;
         else if (!replaying && strcmp(argv[i], "--log") == 0 && i + 1 < argc)
             log_path = argv[++i];
         else if (replaying && replay_path == NULL && argv[i][0] != '-')
@@ -198,7 +198,16 @@ int main(int argc, char **argv)
         char settings[4096];
         if (settings_path == NULL && platform_settings_path(settings, sizeof settings))
             settings_path = settings;
-        int status = chat_main(core, models_dir, registry_path, settings_path, log, think);
+        char store[4096];
+        const char *store_path = NULL;
+        if (settings_path != NULL) {
+            const char *end = settings_path + strlen(settings_path);
+            while (end > settings_path && end[-1] != '/' && end[-1] != '\\')
+                end--;
+            snprintf(store, sizeof store, "%.*sconversation.db", (int)(end - settings_path), settings_path);
+            store_path = store;
+        }
+        int status = chat_main(core, models_dir, registry_path, settings_path, store_path, log, think);
         if (log != NULL)
             fclose(log);
         if (replay != NULL)
@@ -231,7 +240,7 @@ int main(int argc, char **argv)
         }
         ok = show_effects(result, replaying, log);
         helper_core_free_str(result);
-        if (ok && compact && !helper_core_compact(core)) {
+        if (ok && reclaim && !helper_core_reclaim(core)) {
             fputs("helper: out of memory\n", stderr);
             ok = 0;
         }

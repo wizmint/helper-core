@@ -145,3 +145,8 @@ bool platform_local_time(time_t t, struct tm *out)
 {
     return localtime_r(&t, out) != NULL;
 }
+
+bool platform_private_file(const char *path)
+{
+    return chmod(path, 0600) == 0;
+}

@@ -21,7 +21,7 @@ HELPER_CORE_API helper_core *helper_core_new(const char *config_json, const char
 
 HELPER_CORE_API char *helper_core_send(helper_core *core, const char *message_json);
 
-HELPER_CORE_API int helper_core_compact(helper_core *core);
+HELPER_CORE_API int helper_core_reclaim(helper_core *core);
 
 HELPER_CORE_API void helper_core_free_str(char *text);
 

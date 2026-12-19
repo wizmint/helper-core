@@ -15,25 +15,32 @@
 < {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"first"}],"tokens":3000,"now":2000}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"first"}],"tokens":3000,"now":2000}}
 > {"v":1,"kind":"call_model","id":3,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"first"}],"tokens":3000}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":0,"turn":{"role":"user","parts":[{"type":"text","text":"first"}],"tokens":3000}}
 < {"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"one"}],"tokens":1000,"now":2001}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"one"}],"tokens":1000,"now":2001}}
 > {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"one"}]}
 > {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":1,"turn":{"role":"assistant","parts":[{"type":"text","text":"one"}],"tokens":1000}}
 < {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"second"}],"tokens":2500,"now":2002}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"second"}],"tokens":2500,"now":2002}}
 > {"v":1,"kind":"call_model","id":4,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"first"}],"tokens":3000},{"role":"assistant","parts":[{"type":"text","text":"one"}],"tokens":1000},{"role":"user","parts":[{"type":"text","text":"second"}],"tokens":2500}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":2,"turn":{"role":"user","parts":[{"type":"text","text":"second"}],"tokens":2500}}
 < {"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"two"}],"tokens":500,"now":2003}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"two"}],"tokens":500,"now":2003}}
 > {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"two"}]}
 > {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":3,"turn":{"role":"assistant","parts":[{"type":"text","text":"two"}],"tokens":500}}
 # 8000 tokens no longer fit the 8192 context less the reply and the prompt: only the newest user turn is kept.
 < {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"third"}],"tokens":1000,"now":2004}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"third"}],"tokens":1000,"now":2004}}
 > {"v":1,"kind":"call_model","id":5,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"third"}],"tokens":1000}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":4,"turn":{"role":"user","parts":[{"type":"text","text":"third"}],"tokens":1000}}
 < {"v":1,"kind":"model_replied","run":"r1","re":5,"parts":[{"type":"text","text":"three"}],"tokens":200,"now":2005}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":5,"parts":[{"type":"text","text":"three"}],"tokens":200,"now":2005}}
 > {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"three"}]}
 > {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":5,"turn":{"role":"assistant","parts":[{"type":"text","text":"three"}],"tokens":200}}
 < {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"fourth"}],"tokens":100,"now":2006}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"fourth"}],"tokens":100,"now":2006}}
 > {"v":1,"kind":"call_model","id":6,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"third"}],"tokens":1000},{"role":"assistant","parts":[{"type":"text","text":"three"}],"tokens":200},{"role":"user","parts":[{"type":"text","text":"fourth"}],"tokens":100}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":6,"turn":{"role":"user","parts":[{"type":"text","text":"fourth"}],"tokens":100}}

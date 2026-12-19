@@ -1,0 +1,111 @@
+# Compaction is off unless the user turns it on. With it on, the turns cut from the context are summarized first,
+# and the summary goes with the system prompt. When the summary fails or is stopped, the turns are dropped as with
+# compaction off.
+< {"v":1,"kind":"start","now":1000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"start","now":1000}}
+> {"v":1,"kind":"probe_hardware","id":1}
+< {"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}}
+< {"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}}
+> {"v":1,"kind":"load_model","id":2,"model":{"name":"medium-4b","path":"models/medium-4b.gguf","context":8192,"slots":1}}
+> {"v":1,"kind":"show","event":"loading","model":"medium-4b"}
+< {"v":1,"kind":"model_loaded","re":2,"now":1003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_loaded","re":2,"now":1003}}
+> {"v":1,"kind":"show","event":"ready","model":"medium-4b"}
+< {"v":1,"kind":"compact","now":1100}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"compact","now":1100}}
+> {"v":1,"kind":"show","event":"note","text":"compaction is off: when the conversation stops fitting, its oldest part is dropped"}
+< {"v":1,"kind":"compact","state":"sometimes","now":1101}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"compact","state":"sometimes","now":1101}}
+> {"v":1,"kind":"show","event":"error","reason":"the compact setting takes auto or off"}
+< {"v":1,"kind":"compact","state":"auto","now":1102}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"compact","state":"auto","now":1102}}
+> {"v":1,"kind":"show","event":"note","text":"compaction is now auto: when the conversation stops fitting, its oldest part is summarized"}
+> {"v":1,"kind":"save_setting","key":"compact","value":"auto"}
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"My name is Fiona."}],"tokens":3000,"now":2000}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"My name is Fiona."}],"tokens":3000,"now":2000}}
+> {"v":1,"kind":"call_model","id":3,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"My name is Fiona."}],"tokens":3000}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":0,"turn":{"role":"user","parts":[{"type":"text","text":"My name is Fiona."}],"tokens":3000}}
+< {"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":1000,"now":2001}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":1000,"now":2001}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"Hello, Fiona."}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":1,"turn":{"role":"assistant","parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":1000}}
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"I live in Leipzig."}],"tokens":2500,"now":2002}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"I live in Leipzig."}],"tokens":2500,"now":2002}}
+> {"v":1,"kind":"call_model","id":4,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"My name is Fiona."}],"tokens":3000},{"role":"assistant","parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":1000},{"role":"user","parts":[{"type":"text","text":"I live in Leipzig."}],"tokens":2500}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":2,"turn":{"role":"user","parts":[{"type":"text","text":"I live in Leipzig."}],"tokens":2500}}
+< {"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"A fine city."}],"tokens":500,"now":2003}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"A fine city."}],"tokens":500,"now":2003}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"A fine city."}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":3,"turn":{"role":"assistant","parts":[{"type":"text","text":"A fine city."}],"tokens":500}}
+# 8000 tokens no longer fit: the first four turns are cut, so they are summarized before the call.
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"third"}],"tokens":1000,"now":2004}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"third"}],"tokens":1000,"now":2004}}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"summarizing the earlier conversation so that it fits"}
+> {"v":1,"kind":"call_model","id":5,"run":"r1","role":"fast","slot":0,"max_tokens":886,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"purpose":"summary","request":{"system":"You summarize conversations. Write a short summary of the conversation you are given that keeps every fact the user may ask about later: names, numbers, dates, places, decisions, and what was asked and answered. If an earlier summary is given, merge it in. Write only the summary, in plain sentences.","tools":[],"turns":[{"role":"user","parts":[{"type":"text","text":"The conversation:\nUser: My name is Fiona.\nAssistant: Hello, Fiona.\nUser: I live in Leipzig.\nAssistant: A fine city.\n\nWrite the summary now."}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":4,"turn":{"role":"user","parts":[{"type":"text","text":"third"}],"tokens":1000}}
+< {"v":1,"kind":"model_replied","run":"r1","re":5,"parts":[{"type":"text","text":"Fiona lives in Leipzig."}],"tokens":8,"now":2005}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":5,"parts":[{"type":"text","text":"Fiona lives in Leipzig."}],"tokens":8,"now":2005}}
+> {"v":1,"kind":"save_summary","run":"r1","text":"Fiona lives in Leipzig.","first":4}
+> {"v":1,"kind":"call_model","id":6,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.\n\nA summary of the earlier conversation:\nFiona lives in Leipzig.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"third"}],"tokens":1000}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":6,"parts":[{"type":"text","text":"three"}],"tokens":200,"now":2006}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":6,"parts":[{"type":"text","text":"three"}],"tokens":200,"now":2006}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"three"}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":5,"turn":{"role":"assistant","parts":[{"type":"text","text":"three"}],"tokens":200}}
+# The next cut fails to summarize: the cut turns are dropped, and the old summary stays.
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"fourth"}],"tokens":6000,"now":2007}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"fourth"}],"tokens":6000,"now":2007}}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"summarizing the earlier conversation so that it fits"}
+> {"v":1,"kind":"call_model","id":7,"run":"r1","role":"fast","slot":0,"max_tokens":884,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"purpose":"summary","request":{"system":"You summarize conversations. Write a short summary of the conversation you are given that keeps every fact the user may ask about later: names, numbers, dates, places, decisions, and what was asked and answered. If an earlier summary is given, merge it in. Write only the summary, in plain sentences.","tools":[],"turns":[{"role":"user","parts":[{"type":"text","text":"An earlier summary:\nFiona lives in Leipzig.\n\nThe conversation to add:\nUser: third\nAssistant: three\n\nWrite the summary now."}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":6,"turn":{"role":"user","parts":[{"type":"text","text":"fourth"}],"tokens":6000}}
+< {"v":1,"kind":"model_failed","run":"r1","re":7,"reason":"out of memory","now":2008}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_failed","run":"r1","re":7,"reason":"out of memory","now":2008}}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"the oldest part of the conversation was dropped, as it could not be summarized: out of memory"}
+> {"v":1,"kind":"call_model","id":8,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.\n\nA summary of the earlier conversation:\nFiona lives in Leipzig.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"fourth"}],"tokens":6000}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":8,"parts":[{"type":"text","text":"four"}],"tokens":100,"now":2009}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":8,"parts":[{"type":"text","text":"four"}],"tokens":100,"now":2009}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"four"}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":7,"turn":{"role":"assistant","parts":[{"type":"text","text":"four"}],"tokens":100}}
+# A summary with no text counts as failed too.
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"fifth"}],"tokens":3000,"now":2010}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"fifth"}],"tokens":3000,"now":2010}}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"summarizing the earlier conversation so that it fits"}
+> {"v":1,"kind":"call_model","id":9,"run":"r1","role":"fast","slot":0,"max_tokens":884,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"purpose":"summary","request":{"system":"You summarize conversations. Write a short summary of the conversation you are given that keeps every fact the user may ask about later: names, numbers, dates, places, decisions, and what was asked and answered. If an earlier summary is given, merge it in. Write only the summary, in plain sentences.","tools":[],"turns":[{"role":"user","parts":[{"type":"text","text":"An earlier summary:\nFiona lives in Leipzig.\n\nThe conversation to add:\nUser: fourth\nAssistant: four\n\nWrite the summary now."}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":8,"turn":{"role":"user","parts":[{"type":"text","text":"fifth"}],"tokens":3000}}
+< {"v":1,"kind":"model_replied","run":"r1","re":9,"parts":[{"type":"text","text":"  "}],"tokens":1,"now":2011}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":9,"parts":[{"type":"text","text":"  "}],"tokens":1,"now":2011}}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"the oldest part of the conversation was dropped, as it could not be summarized: the model wrote no summary"}
+> {"v":1,"kind":"call_model","id":10,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.\n\nA summary of the earlier conversation:\nFiona lives in Leipzig.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"fifth"}],"tokens":3000}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":10,"parts":[{"type":"text","text":"five"}],"tokens":100,"now":2012}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":10,"parts":[{"type":"text","text":"five"}],"tokens":100,"now":2012}}
+> {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"five"}]}
+> {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":9,"turn":{"role":"assistant","parts":[{"type":"text","text":"five"}],"tokens":100}}
+# Stopping while it summarizes stops the turn.
+< {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"sixth"}],"tokens":6000,"now":2013}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"sixth"}],"tokens":6000,"now":2013}}
+> {"v":1,"kind":"show","run":"r1","event":"note","text":"summarizing the earlier conversation so that it fits"}
+> {"v":1,"kind":"call_model","id":11,"run":"r1","role":"fast","slot":0,"max_tokens":884,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"purpose":"summary","request":{"system":"You summarize conversations. Write a short summary of the conversation you are given that keeps every fact the user may ask about later: names, numbers, dates, places, decisions, and what was asked and answered. If an earlier summary is given, merge it in. Write only the summary, in plain sentences.","tools":[],"turns":[{"role":"user","parts":[{"type":"text","text":"An earlier summary:\nFiona lives in Leipzig.\n\nThe conversation to add:\nUser: fifth\nAssistant: five\n\nWrite the summary now."}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":10,"turn":{"role":"user","parts":[{"type":"text","text":"sixth"}],"tokens":6000}}
+< {"v":1,"kind":"stop","run":"r1","now":2014}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"stop","run":"r1","now":2014}}
+> {"v":1,"kind":"cancel","run":"r1","ids":[11]}
+> {"v":1,"kind":"show","run":"r1","event":"stopped"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":11,"turn":{"role":"assistant","parts":[{"type":"text","text":"(the user stopped this reply)"}]}}
+< {"v":1,"kind":"model_replied","run":"r1","re":11,"parts":[{"type":"text","text":"too late"}],"tokens":3,"now":2015}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":11,"parts":[{"type":"text","text":"too late"}],"tokens":3,"now":2015}}
+< {"v":1,"kind":"compact","state":"off","now":2016}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"compact","state":"off","now":2016}}
+> {"v":1,"kind":"show","event":"note","text":"compaction is now off: when the conversation stops fitting, its oldest part is dropped"}
+> {"v":1,"kind":"save_setting","key":"compact","value":"off"}
+< {"v":1,"kind":"settings","settings":{"compact":"auto"},"now":2017}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","settings":{"compact":"auto"},"now":2017}}
+> {"v":1,"kind":"show","event":"note","text":"compaction is auto: when the conversation stops fitting, its oldest part is summarized"}
+< {"v":1,"kind":"settings","settings":{"compact":7},"now":2018}
+> {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","settings":{"compact":7},"now":2018}}
+> {"v":1,"kind":"show","event":"error","reason":"the saved compact setting is not auto or off: compaction is off"}

@@ -23,10 +23,10 @@ for case in tests/cases/*.jsonl; do
     fi
 
     if [ "$bless" != "--bless" ]; then
-        "$bin" drive "$@" --compact < "$case" > "$tmp/$name.compacted" || true
-        if ! diff -u "tests/expected/$name.txt" "$tmp/$name.compacted" > /dev/null; then
-            echo "FAIL $name: compacting the core's memory changed what it did"
-            diff -u "tests/expected/$name.txt" "$tmp/$name.compacted" | head -20 || true
+        "$bin" drive "$@" --reclaim < "$case" > "$tmp/$name.reclaimed" || true
+        if ! diff -u "tests/expected/$name.txt" "$tmp/$name.reclaimed" > /dev/null; then
+            echo "FAIL $name: reclaiming the core's memory changed what it did"
+            diff -u "tests/expected/$name.txt" "$tmp/$name.reclaimed" | head -20 || true
             status=1
         fi
     fi

@@ -24,13 +24,17 @@
 < {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"What time is it?"}],"now":2002}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"What time is it?"}],"now":2002}}
 > {"v":1,"kind":"call_model","id":3,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[],"turns":[{"role":"user","parts":[{"type":"text","text":"What time is it?"}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":0,"turn":{"role":"user","parts":[{"type":"text","text":"What time is it?"}]}}
 < {"v":1,"kind":"model_replied","run":"r1","re":3,"tool_calls":[{"id":"c1","name":"clock","args":{}}],"now":2003}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":3,"tool_calls":[{"id":"c1","name":"clock","args":{}}],"now":2003}}
 > {"v":1,"kind":"call_model","id":4,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[],"turns":[{"role":"user","parts":[{"type":"text","text":"What time is it?"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"c1","name":"clock","args":{}}]},{"role":"tool","call":"c1","parts":[{"type":"text","text":"error: the user has turned the tools off"}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":1,"turn":{"role":"assistant","parts":[],"tool_calls":[{"id":"c1","name":"clock","args":{}}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":2,"turn":{"role":"tool","call":"c1","parts":[{"type":"text","text":"error: the user has turned the tools off"}]}}
 < {"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"I cannot tell."}],"now":2004}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"I cannot tell."}],"now":2004}}
 > {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"I cannot tell."}]}
 > {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":3,"turn":{"role":"assistant","parts":[{"type":"text","text":"I cannot tell."}]}}
 < {"v":1,"kind":"tools","state":"maybe","now":2005}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"tools","state":"maybe","now":2005}}
 > {"v":1,"kind":"show","event":"error","reason":"the tools setting takes on or off"}
@@ -42,10 +46,12 @@
 < {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"And now?"}],"now":2007}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"And now?"}],"now":2007}}
 > {"v":1,"kind":"call_model","id":5,"run":"r1","role":"main","slot":0,"max_tokens":1024,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"request":{"system":"You are a helpful assistant running on the user's own device.","tools":[{"name":"clock","description":"The current date and time.","schema":{"type":"object","properties":{}}},{"name":"calculator","description":"Works out an arithmetic expression.","schema":{"type":"object","properties":{"expression":{"type":"string","description":"For example (2 + 3) * 4"}},"required":["expression"]}}],"turns":[{"role":"user","parts":[{"type":"text","text":"What time is it?"}]},{"role":"assistant","parts":[],"tool_calls":[{"id":"c1","name":"clock","args":{}}]},{"role":"tool","call":"c1","parts":[{"type":"text","text":"error: the user has turned the tools off"}]},{"role":"assistant","parts":[{"type":"text","text":"I cannot tell."}]},{"role":"user","parts":[{"type":"text","text":"And now?"}]}]}}
+> {"v":1,"kind":"save_turn","run":"r1","seq":4,"turn":{"role":"user","parts":[{"type":"text","text":"And now?"}]}}
 < {"v":1,"kind":"model_replied","run":"r1","re":5,"parts":[{"type":"text","text":"Ask the clock."}],"now":2008}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"model_replied","run":"r1","re":5,"parts":[{"type":"text","text":"Ask the clock."}],"now":2008}}
 > {"v":1,"kind":"show","run":"r1","event":"text","parts":[{"type":"text","text":"Ask the clock."}]}
 > {"v":1,"kind":"show","run":"r1","event":"done"}
+> {"v":1,"kind":"save_turn","run":"r1","seq":5,"turn":{"role":"assistant","parts":[{"type":"text","text":"Ask the clock."}]}}
 # Saved at the start: off is taken and said, nothing saved; a wrong one is said and the tools are on.
 < {"v":1,"kind":"settings","settings":{"tools":"off","memory":"auto"},"now":3000}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"settings","settings":{"tools":"off","memory":"auto"},"now":3000}}

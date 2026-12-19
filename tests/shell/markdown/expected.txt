@@ -45,3 +45,4 @@ Yes.
 [1m›[0m [38;5;75m[0m
 --- stderr
 --- exit 0
+--- conversation kept

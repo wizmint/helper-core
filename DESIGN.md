@@ -9,7 +9,8 @@ model, call it, run a tool, save, show something) it returns as data for the pla
 ## 1. Goals
 
 - **Bare and small.** Plain C (C11), on top of llama.cpp. No framework, no runtime, no dependency beyond llama.cpp
-  and one small JSON library. The core is about 2,750 lines today (`src`, `include`); the full orchestration about 3,500.
+  and one small JSON library; the terminal shell also uses SQLite for the conversation it keeps (section 13). The core
+  is about 3,050 lines today (`src`, `include`); the full orchestration about 3,500.
 - **Runs everywhere.** iOS and iPadOS, macOS, Windows, Linux, Android: the same core on all of them.
 - **Cannot be disturbed by side effects.** The core performs no I/O of any kind. `make check` proves it on every build (section 9).
 - **Grows by adding, never by rebuilding.** Every later feature is new message kinds, new effect kinds and new
@@ -18,7 +19,7 @@ model, call it, run a tool, save, show something) it returns as data for the pla
   front ends are separate and private.
 - **Local first.** The model runs on the device, and nothing leaves it unless the user asks. Connections to outside
   services (MCP servers, cloud models) are optional shell plumbing that the core never needs; how far to support MCP
-  is still to be thought through (section 13).
+  is still to be thought through (section 14).
 
 ## 2. The shape: functional core, imperative shell
 
@@ -72,11 +73,11 @@ C without crashes, by rule:
   the *keep* arena only grows and holds what states point at (turns, names), so an older state stays valid when a
   newer one is made from it; the *scratch* arena lives for one message and is given back whole when it is done. No
   piece-by-piece `free`, so no use-after-free and no leaks on error paths.
-- **Compaction gives the keep arena back.** Over a long session most of the keep arena is dead: turns the context
+- **Reclaiming gives the keep arena back.** Over a long session most of the keep arena is dead: turns the context
   no longer sends, replaced inventories, ended runs. When it grows to twice what was live last time (and past
-  4 MB), the core copies what the newest state uses into a fresh arena (`src/compact.c`, pure) and frees the old
-  one; `helper_core_compact` does it on demand. The copy is the same state, and the tests run every session
-  compacting after each message to prove the effects do not change. Ten thousand turns take the same 5 MB as one
+  4 MB), the core copies what the newest state uses into a fresh arena (`src/reclaim.c`, pure) and frees the old
+  one; `helper_core_reclaim` does it on demand. The copy is the same state, and the tests run every session
+  reclaiming after each message to prove the effects do not change. Ten thousand turns take the same 5 MB as one
   thousand.
 - **Limits refuse, never cut.** Lists from the shell (models, the registry) are sized to what arrives, up to a
   limit past which the message is refused with a reason; nothing is dropped silently. Runs are ended with
@@ -135,11 +136,12 @@ These are the places where later features plug in. Version 0 builds all of them 
 |---|---|
 | `inventory(models)`, `hardware_detected(profile)`, `registry(models)` | `probe_hardware` |
 | `model_loaded`, `model_failed(reason)`; `model_failed(run, reason)` for a call | `load_model(plan)` |
-| `user_said(run, parts, think)` | `call_model(run, role, slot, sampling, think, request)` |
+| `user_said(run, parts, think)`, `recall(run, parts, think)` | `call_model(run, role, slot, sampling, think, purpose, request)` |
 | `model_replied(run, parts, tool_calls, tokens)` | `run_tool(run, call)` |
 | `tool_finished(run, call, parts)` | `show(run, event)` |
 | `stop(run)`, `end_run(run)` | `append_log(messages)` |
-| `memory(exchanges)`, `forget(run)`, `remember(run)`, `tools(state)`, `settings(file)` | `save_setting(key, value)`, `clear_cache(slot)` |
+| `memory(exchanges)`, `forget(run)`, `remember(run)`, `tools(state)`, `compact(state)`, `settings(file)` | `save_setting(key, value)`, `clear_cache(slot)` |
+| `restore(run, turns, summary, first)` | `save_turn(run, seq, turn)`, `save_summary(run, text, first)`, `delete_saved(run)` |
 | `feedback(run, item, signal)` | `error(message, reason)` |
 
 **What the model remembers is the user's choice.** By default each call sends as much of the conversation as fits
@@ -158,9 +160,10 @@ long tool instructions a model's chat template adds for them; a tool the model c
 the user turned them off. `tools(on)` brings them back, and `tools` alone lists them. It is saved like `memory`;
 the terminal shell has it as `/tools`.
 
-**A new conversation leaves nothing behind.** `end_run` forgets the run, and when a model is loaded the core also
-asks for its cache to be emptied (`clear_cache`), so nothing of the old conversation stays in the model's memory
-either. The terminal shell's `/new` sends it and wipes the screen and its scrollback.
+**A new conversation leaves nothing behind.** `end_run` forgets the run, asks for what was saved of it to be deleted
+(`delete_saved`, section 13), and when a model is loaded also asks for its cache to be emptied (`clear_cache`), so
+nothing of the old conversation stays on the device or in the model's memory. The terminal shell's `/new` sends it
+and wipes the screen and its scrollback. A `--log` file the user asked for is theirs and is left alone.
 
 Every message carries `version`, `kind`, `run` (where it applies), `id` and `now`. Every effect carries `version`,
 `kind`, `run` and `id`. A result whose effect ID is not pending (a tool that finished after Stop, a reply for a
@@ -218,16 +221,17 @@ the terminal shell (section 12), which comes before any other shell. **It define
 | Feature | Added as |
 |---|---|
 | Streaming | `model_delta` messages |
-| Conversations (load, list, resume) | replaying the log (rule 9) |
+| Conversations (load, list, resume) | replaying the log (rule 9); the terminal chat keeps one (section 13) |
 | Approval before risky tools | the approval stage (rule 11): `need_approval` effect, `user_answered` message |
 | Constrained output for small models | a grammar or JSON schema in `call_model` |
 | Steering mid-turn | a message to a running run |
-| MCP (optional, see section 13) | `tools_available` messages (rule 13); the shell routes `run_tool` to the server |
+| MCP (optional, see section 14) | `tools_available` messages (rule 13); the shell routes `run_tool` to the server |
 | Several models, swapping | roles and fallbacks (rule 12), plan and scheduler, with a guard against thrashing |
 | Slots and background tasks | runs (rule 1), timers (rule 3), the scheduler (rule 14); restart is log replay |
 | Memory notes and consolidation | a background run with its own profile, plus pure policies |
 | Monitors and the notification gate | background runs reporting to a pure gate policy fed by feedback (rule 7) |
-| Summarizing old context | a model-call effect from the compaction rule (rule 10) |
+| Summarizing old context | `compact(auto)`, off by default: a model call at the context cut (rule 10, section 13) |
+| Finding what the model no longer sees | the built-in `recall` tool over a search index the shell keeps (section 13) |
 | Sub-helpers, research | child runs (rule 1) |
 | Clarifying questions, citations | one more model call; a pure function over reply and passages |
 | LoRA adapters | an adapter in the helper profile (rule 4), `load_adapter` effect |
@@ -242,7 +246,7 @@ permission for the repository. Until it runs, Linux and Windows are untested, an
 been compiled.
 
 - **No side effects, by symbol** (`make check`, `tools/check_symbols.sh`). It lists every symbol the compiled objects
-  need from elsewhere. The pure core (`arena`, `plan`, `registry`, `compact`, `update`) may use only memory copying and the compiler's stack
+  need from elsewhere. The pure core (`arena`, `plan`, `registry`, `reclaim`, `update`) may use only memory copying and the compiler's stack
   checks: no I/O, clock, threads, randomness or `malloc`. The boundary (`codec`, `abi`, the vendored yyjson built
   without its file functions) may also allocate memory, and nothing else.
 - **Sessions as tests** (`make test`). Each file in `tests/cases` is a session of messages with comments; the
@@ -253,10 +257,10 @@ been compiled.
 - **Sanitizers** (`make sanitize`): the same tests under AddressSanitizer and UndefinedBehaviorSanitizer.
 - **Fuzzing** (`make fuzz-run`, meant for Linux CI; on a Mac it needs LLVM's own clang, as Apple's has no libFuzzer):
   arbitrary bytes through the public interface, one message per line, starting from the test sessions and a
-  dictionary of the core's message words (`fuzz/messages.dict`). The core's memory is compacted after every message,
+  dictionary of the core's message words (`fuzz/messages.dict`). The core's memory is reclaimed after every message,
   and an input may start with a configuration. What it finds is kept in `build-fuzz/corpus`, so each run goes on from
   the last. **Run once so far:** 10 minutes, 250,283 inputs, no crash, leak or undefined behavior. That run never
-  reached compaction or the reading of a configuration; the target now does both, but has not run since. Fuzzing is
+  reached reclaiming or the reading of a configuration; the target now does both, but has not run since. Fuzzing is
   meant to run a few minutes in CI on every push and for longer overnight, not while someone waits.
 - Warnings as errors.
 
@@ -288,7 +292,8 @@ It has three modes:
   Replies show as they are generated: the shell displays the text so far, and the core still decides on the finished
   reply alone. Ctrl-C stops a reply (a second one quits, and what was typed meanwhile is dropped); `/quit`, `exit`, an empty
   line or Ctrl-D quits. `--log` records the session for `replay`; `--think` lets reasoning models reason. Commands:
-  `/help`, `/memory`, `/tools`, `/new`, `/forget`, `/remember` (sections 7 and 8 say what they do). Later:
+  `/help`, `/memory`, `/tools`, `/compact`, `/recall`, `/new`, `/forget`, `/remember` (sections 7 and 13 say what
+  they do). Later:
   `/feedback <signal>`, `/state` (print the core's state), `/model`.  `--registry FILE` uses another model registry than `registry/models.json` beside the build.
 - **`drive`**: read messages as JSON lines from a file or stdin and print each effect as a JSON line. This tests the
   core with no model at all, and it is how the tests and the fuzzer drive it. A scripted fake model (replies, tool
@@ -316,9 +321,65 @@ on macOS, Linux and Windows; it is not running yet (section 9).
 **The chat's files, by job.** `shell/chat_mode.c` runs the conversation and the effects that do work (loading and
 calling the model, tools); `commands.c` recognises commands and passes them to the core; `screen.c` holds the colors
 and the drawing (the wrapped `/help`, clearing); `messages.c` builds the JSON for the core and reads its effects;
-`settings.c` reads and writes the files the shell keeps for the core. `chat_shell.h` is what they share.
+`settings.c` reads and writes the files the shell keeps for the core; `store.c` keeps the conversation and searches
+it (section 13). `chat_shell.h` is what they share.
 
-## 13. Open questions
+## 13. One conversation, compaction and recall
+
+**One conversation, kept until `/new`.** The terminal chat keeps a single conversation, `main`, and it outlives
+quitting. Each turn the core adds is also given to the shell as a `save_turn(run, seq, turn)` effect, numbered from 0,
+and the shell writes it to `conversation.db` beside `settings.json` (`~/.config/helper` or `%APPDATA%\helper`; on
+POSIX systems readable by the user alone, and created only once there is something to save). At start the shell sends
+everything saved back as one `restore` message, and the core rebuilds the run from it; restored turns are not saved
+again, and a tool call the app was closed before running gets a result saying so. `/new` ends the run, and the core's
+`delete_saved` has the shell delete its rows; once nothing is left the file itself is removed. SQLite deletes
+securely (`secure_delete`). More than one conversation is for a later front end. The `--log` message log stays
+separate and opt-in.
+
+The store is a cache of the core's own decisions, not a second record: it holds the turns as the core wrote them,
+so the shell never works out what the conversation was. The `restore` message is logged like any other, so a session
+replays (rule 9).
+
+**When the conversation stops fitting.** `fit_context` (`src/update.c`) cuts the oldest turns in one large step, down
+to half of what fits, at the start of a user turn (rule 10). What happens to the turns before the cut is the user's
+choice, `compact(off | auto)`. It is saved like `memory`; the terminal shell has it as `/compact`, and `/compact` alone
+shows it.
+
+- `off`, the default: the turns are no longer sent. They stay saved, where `/recall` finds them. The app is designed
+  for small models, which summarize unreliably, and a wrong summary is worse than a gap.
+- `auto`: before the call that would cut, the core asks for a summary of the cut turns and the previous summary, if
+  any, so there is only one summary and its size is bounded. That is a `call_model` with `purpose: summary` on role
+  `fast` (every role is the one model in version 0), capped at an eighth of what fits, between 64 and 1,024 tokens;
+  the shell shows a note and a token count instead of streaming it. The summary is sent appended to the system prompt,
+  as chat templates expect user and assistant turns to alternate; it only changes when the start of the context moves
+  anyway. It is saved with `save_summary(run, text, first)`, `first` being the turn it ends before, and comes back with
+  `restore`. If the call fails or the model writes nothing, the cut turns are dropped as with `off`, the earlier summary
+  stays, and the user is told. Stop during it stops the turn.
+- The summary is sent only while `memory` is `auto` and nothing is forgotten: `forget` hides it with the turns, and
+  `remember` brings both back.
+- Not yet: summarizing while the user reads the last reply, once the turns pass about three quarters of what fits, so
+  that nobody waits for it. It needs a turn the user's next message can wait behind.
+
+**`/recall <question>` finds what the model no longer sees.** The `recall(run, parts)` message adds the question as a
+user turn and, without asking the model, a call to a built-in tool `recall` with `{"query": …, "before": seq}`, so the
+search only looks at what came before the question. The shell answers it as it answers any `run_tool`, and the model
+then answers the question from the result, in the conversation, so follow-up questions work. The tool is not offered
+to the model (small models choose tools unreliably), and it runs when the tools are off, since the user asked for it.
+
+- The shell's search: SQLite FTS5 over the text of the user's and the assistant's turns (no reasoning, no tool
+  calls or results), with porter stemming and BM25 ranking. The question's words, less common ones like "what" and
+  "my", are joined with OR. At most 6 passages of at most 500 bytes come back, best first, each with its day and who
+  said it; or a line saying nothing matched.
+- `/recall` alone says how much it can search and how to ask ("recall searches 1,240 earlier messages, from
+  2026-03-03. Ask with /recall what is my name?"): a count, with no model call.
+- Keyword search misses paraphrases ("what is my job" does not find "I work as a nurse"). If that matters, the
+  `embed` role (rule 12) and `sqlite-vec` in the same file add search by meaning behind the same tool.
+
+**Tested:** `tests/cases/22_compact`, `23_recall` and `24_restore` in the core; `tests/shell/kept` (a conversation
+kept across a restart, `/recall`, `/new` deleting it) and `tests/shell/compact` (a summary made, sent, kept and restored)
+in the chat. SQLite is vendored as its official amalgamation (`vendor/sqlite`, version and hash in its `README.md`).
+
+## 14. Open questions
 
 - Whether llama.cpp's memory fitting is reachable from the library or only from its helper code.
 - Whether loading larger models on an 8 GB iPad needs Apple's increased-memory-limit entitlement, and whether a free

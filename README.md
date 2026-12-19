@@ -19,7 +19,7 @@ The core:
   proves the core links against nothing that reaches the outside world.
 - **Bounded.** Every limit refuses with a reason instead of silently cutting. A message too long for the model's
   context is refused, not truncated.
-- **Compacting.** Memory lives in arenas; the core copies what is still live into a fresh one once it grows past
+- **Reclaiming.** Memory lives in arenas; the core copies what is still live into a fresh one once it grows past
   twice that (4 MB at least). 10,000 turns: 43 MB before, 5 MB after.
 
 ## Build and try
@@ -36,8 +36,8 @@ make lint       # clang-tidy with the rules in .clang-tidy; any finding fails (T
 make format     # clang-format every file to .clang-format; make format-check only reports (FORMAT=...)
 ```
 
-`make test` runs 35 recorded sessions: 21 through the core alone (each also with compaction after every message,
-and replayed from its log), and 14 through the chat on a scripted fake model.
+`make test` runs 40 recorded sessions: 24 through the core alone (each also with memory reclaimed after every message,
+and replayed from its log), and 16 through the chat on a scripted fake model.
 
 Talk to a model: build the chat shell (needs CMake and a C++17 compiler; the first build compiles llama.cpp) and
 point it at a folder of GGUF models. The core picks the largest one that fits this device. On an Intel Mac, Homebrew builds CMake from
@@ -57,13 +57,16 @@ In the chat:
 | `/help` | the list of commands |
 | `/memory N` | send the model only your new message and the last N exchanges; `/memory 0` only the new message; `/memory auto` as much as fits (the default) |
 | `/tools` | list the tools offered; `/tools off` and `/tools on` |
-| `/new` | a new conversation: clears the screen, the history and the model's cache |
+| `/compact` | `/compact off` (the default) drops the oldest part of a conversation too long for the model; `/compact auto` has the model summarize it first |
+| `/recall Q` | search the whole conversation, also what the model no longer sees, and answer Q from it; `/recall` alone says how much it can search |
+| `/new` | a new conversation: deletes the old one from this computer and the model's cache, and clears the screen |
 | `/forget`, `/remember` | the model forgets the conversation so far, or gets it back, as much as fits |
 | `/quit` | quit; so do `/exit`, an empty line and Ctrl-D. Ctrl-C stops a reply; a second one quits |
 
-Any line starting with `/` and a letter is a command and never reaches the model. `/memory` and `/tools` are saved in
-`~/.config/helper/settings.json` (`$XDG_CONFIG_HOME/helper`; `%APPDATA%\helper` on Windows), or `--settings FILE`. A
-settings file the chat cannot read is left alone and the defaults are used.
+Any line starting with `/` and a letter is a command and never reaches the model. `/memory`, `/tools` and `/compact`
+are saved in `~/.config/helper/settings.json` (`$XDG_CONFIG_HOME/helper`; `%APPDATA%\helper` on Windows), or
+`--settings FILE`. A settings file the chat cannot read is left alone and the defaults are used. The conversation is
+kept beside it in `conversation.db`, readable only by you, until `/new` deletes it.
 
 The model's sampling settings come from the app's model registry (`registry/models.json`, the makers'
 recommendations for known models, so nothing is fetched while you chat), else from its GGUF file when it has them.

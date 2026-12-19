@@ -142,3 +142,9 @@ bool platform_local_time(time_t t, struct tm *out)
 {
     return localtime_s(out, &t) == 0;
 }
+
+bool platform_private_file(const char *path)
+{
+    (void)path;
+    return true;
+}

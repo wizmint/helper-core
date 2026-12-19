@@ -160,6 +160,15 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
            yyjson_arr_size(yyjson_obj_get(rr, "turns")), yyjson_arr_size(yyjson_obj_get(rr, "tools")), think,
            max_tokens, sampling->temperature, sampling->top_p, sampling->top_k, sampling->min_p,
            sampling->presence_penalty);
+    if (yyjson_get_bool(yyjson_obj_get(yyjson_doc_get_root(m->doc), "echo"))) {
+        const char *system = yyjson_get_str(yyjson_obj_get(rr, "system")), *nl;
+        while (system != NULL && (nl = strchr(system, '\n')) != NULL)
+            system = nl + 1;
+        yyjson_val *turns = yyjson_obj_get(rr, "turns"), *last = yyjson_arr_get_last(turns);
+        printf("[fake] system ends: %s\n", system != NULL ? system : "");
+        printf("[fake] last turn, %s: %.80s\n", yyjson_get_str(yyjson_obj_get(last, "role")),
+               yyjson_get_str(yyjson_obj_get(yyjson_arr_get_first(yyjson_obj_get(last, "parts")), "text")));
+    }
     fflush(stdout);
     yyjson_doc_free(req);
 

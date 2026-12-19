@@ -15,6 +15,7 @@ enum {
     CORE_MAX_REGISTRY = 65536,
     CORE_MAX_TOOLS = 32,
     CORE_MAX_EFFECTS = 64,
+    CORE_MAX_RESTORED = 1 << 20,
 };
 
 typedef enum { PART_TEXT, PART_REASONING, PART_IMAGE, PART_FILE } part_kind;
@@ -69,6 +70,7 @@ struct turn {
     str model;
     str adapter;
     long tokens;
+    long seq;
 };
 
 enum {
@@ -104,7 +106,7 @@ typedef struct {
     sampling sampling_thinking;
 } profile;
 
-typedef enum { RUN_IDLE, RUN_WAITING_MODEL, RUN_WAITING_TOOLS } run_phase;
+typedef enum { RUN_IDLE, RUN_WAITING_MODEL, RUN_WAITING_TOOLS, RUN_SUMMARIZING } run_phase;
 
 typedef struct {
     str id;
@@ -122,6 +124,8 @@ typedef struct {
     size_t ntools;
     bool think;
     const turn *forgotten;
+    parts summary;
+    uint64_t summary_effect;
 } run;
 
 typedef enum { MODEL_NONE, MODEL_PROBING, MODEL_LOADING, MODEL_READY, MODEL_FAILED } model_phase;
@@ -186,6 +190,7 @@ typedef struct {
     profile profile;
     long memory;
     bool tools_off;
+    bool compact_auto;
 } core_state;
 
 typedef enum {
@@ -206,6 +211,9 @@ typedef enum {
     MSG_REMEMBER,
     MSG_SETTINGS,
     MSG_TOOLS,
+    MSG_COMPACT,
+    MSG_RECALL,
+    MSG_RESTORE,
 } message_kind;
 
 typedef struct {
@@ -221,6 +229,7 @@ typedef struct {
     bool think;
     str setting;
     str tools_setting;
+    str compact_setting;
     bool settings_wrong;
     str model;
     str adapter;
@@ -230,6 +239,10 @@ typedef struct {
     size_t nmodels;
     const registry_entry *registry;
     size_t nregistry;
+    const turn *restored;
+    size_t nrestored;
+    str summary;
+    long first;
     str logged;
 } message;
 
@@ -244,6 +257,9 @@ typedef enum {
     EFFECT_ERROR,
     EFFECT_SAVE_SETTING,
     EFFECT_CLEAR_CACHE,
+    EFFECT_SAVE_TURN,
+    EFFECT_SAVE_SUMMARY,
+    EFFECT_DELETE_SAVED,
 } effect_kind;
 
 typedef enum {
@@ -273,6 +289,7 @@ typedef struct {
     long max_tokens;
     sampling sampling;
     bool think;
+    bool summarize;
     int slot;
     tool_call call;
     uint64_t cancel[CORE_MAX_CALLS + 1];

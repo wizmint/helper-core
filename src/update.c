@@ -11,6 +11,8 @@ typedef struct {
     bool failed;
     effect sink;
     turn sink_turn;
+    str restored_run;
+    const turn *restored_last;
 } step;
 
 static effect *emit(step *st, effect_kind kind, str run)
@@ -156,7 +158,7 @@ static turn *add_turn(step *st, run *r, turn_kind kind)
     turn *t = keep_alloc(st, 1, sizeof *t);
     if (t == NULL)
         t = &st->sink_turn;
-    *t = (turn){ .prev = r->last, .kind = kind, .tokens = -1 };
+    *t = (turn){ .prev = r->last, .kind = kind, .tokens = -1, .seq = r->last != NULL ? r->last->seq + 1 : 0 };
     r->last = t;
     if (r->first == NULL)
         r->first = t;
@@ -210,10 +212,16 @@ static long tools_tokens(const core_state *s, const run *r)
     return (long)(bytes / 4);
 }
 
+static bool summary_sent(const core_state *s, const run *r)
+{
+    return r->summary.n > 0 && s->memory < 0 && r->forgotten == NULL;
+}
+
 static long turns_budget(const step *st, const run *r)
 {
     const profile *p = &st->s->profile;
-    return st->s->plan.context - p->max_reply_tokens - (long)(p->system.n / 4) - tools_tokens(st->s, r);
+    long summary = summary_sent(st->s, r) ? estimate(r->summary) + 16 : 0;
+    return st->s->plan.context - p->max_reply_tokens - (long)(p->system.n / 4) - tools_tokens(st->s, r) - summary;
 }
 
 static const turn *view_start(const core_state *s, const run *r)
@@ -295,12 +303,18 @@ static sampling layer(sampling below, sampling above)
 }
 
 static void end_turn(step *st, run *r, str error);
+static void summarize(step *st, run *r, const turn *from);
 
 static void call_model(step *st, run *r)
 {
     const profile *p = &st->s->profile;
-    const turn *from;
+    const turn *from, *was = r->first;
+    bool may_summarize = st->s->compact_auto && st->s->memory < 0 && r->forgotten == NULL;
     long tokens = fit_context(st, r, &from), room = turns_budget(st, r);
+    if (may_summarize && was != NULL && r->first != was) {
+        summarize(st, r, was);
+        return;
+    }
     if (tokens > room) {
         char a[21], b[21];
         str why = said(st, STR("this is too long for the model's context: about "), digits_of(a, (uint64_t)tokens));
@@ -317,7 +331,10 @@ static void call_model(step *st, run *r)
     e->id = r->model_effect;
     e->first = from;
     e->last = r->last;
-    e->system = p->system;
+    e->system =
+        summary_sent(st->s, r)
+            ? said(st, said(st, p->system, STR("\n\nA summary of the earlier conversation:\n")), r->summary.at[0].text)
+            : p->system;
     e->ntools = offered(st->s, r);
     e->tools = e->ntools ? r->tools : NULL;
     e->role = p->role;
@@ -406,18 +423,161 @@ static void start_tools(step *st, run *r, tool_calls calls)
         finish_tools(st, r);
 }
 
-static void on_user_said(step *st, const message *m)
+enum { SUMMARY_MAX = 1024, SUMMARY_MIN = 64 };
+
+static const char SUMMARIZER[] =
+    "You summarize conversations. Write a short summary of the conversation you are given that keeps every fact the "
+    "user may ask about later: names, numbers, dates, places, decisions, and what was asked and answered. If an "
+    "earlier summary is given, merge it in. Write only the summary, in plain sentences.";
+
+static long summary_cap(const step *st, const run *r)
 {
-    core_state *s = st->s;
-    if (s->model != MODEL_READY) {
-        show(st, m->run, SHOW_ERROR, STR("no model is loaded yet"));
+    long cap = turns_budget(st, r) / 8;
+    return cap > SUMMARY_MAX ? SUMMARY_MAX : cap < SUMMARY_MIN ? SUMMARY_MIN : cap;
+}
+
+static size_t text_size(parts p)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < p.n; i++)
+        if (p.at[i].kind == PART_TEXT)
+            n += p.at[i].text.n + 1;
+    return n;
+}
+
+static char *put(char *at, str s)
+{
+    if (s.n)
+        memcpy(at, s.p, s.n);
+    return at + s.n;
+}
+
+static char *put_text(char *at, parts p)
+{
+    bool first = true;
+    for (size_t i = 0; i < p.n; i++) {
+        if (p.at[i].kind != PART_TEXT)
+            continue;
+        if (!first)
+            *at++ = '\n';
+        at = put(at, p.at[i].text);
+        first = false;
+    }
+    return at;
+}
+
+static str speaker(turn_kind kind)
+{
+    return kind == TURN_USER ? STR("User: ") : kind == TURN_ASSISTANT ? STR("Assistant: ") : STR("Tool result: ");
+}
+
+static str transcript(step *st, const run *r, const turn *from, const turn *upto, long room)
+{
+    size_t n = 0;
+    for (const turn *t = upto->prev; t != NULL; t = t->prev) {
+        n++;
+        if (t == from)
+            break;
+    }
+    const turn **list = n ? arena_alloc(st->mem.scratch, n * sizeof *list) : NULL;
+    if (n && list == NULL) {
+        st->failed = true;
+        return (str){ "", 0 };
+    }
+    size_t i = n, start = n;
+    long used = 0;
+    for (const turn *t = upto->prev; i > 0; t = t->prev) {
+        list[--i] = t;
+        used += turn_tokens(t);
+        if (used <= room)
+            start = i;
+    }
+    str earlier = STR("An earlier summary:\n"), added = STR("\n\nThe conversation to add:\n");
+    str ask = STR("\nWrite the summary now.");
+    size_t size = earlier.n + text_size(r->summary) + added.n + ask.n;
+    for (i = start; i < n; i++)
+        size += speaker(list[i]->kind).n + text_size(list[i]->content) + 1;
+    char *p = arena_alloc(st->mem.scratch, size), *at = p;
+    if (p == NULL) {
+        st->failed = true;
+        return (str){ "", 0 };
+    }
+    if (r->summary.n) {
+        at = put(at, earlier);
+        at = put_text(at, r->summary);
+    }
+    at = put(at, r->summary.n ? added : STR("The conversation:\n"));
+    for (i = start; i < n; i++) {
+        at = put(at, speaker(list[i]->kind));
+        at = put_text(at, list[i]->content);
+        *at++ = '\n';
+    }
+    at = put(at, ask);
+    return (str){ p, (size_t)(at - p) };
+}
+
+static void summarize(step *st, run *r, const turn *from)
+{
+    long cap = summary_cap(st, r);
+    long room = st->s->plan.context - cap - (long)(sizeof SUMMARIZER / 4) - estimate(r->summary) - 64;
+    turn *t = arena_alloc(st->mem.scratch, sizeof *t);
+    part *at = arena_alloc(st->mem.scratch, sizeof *at);
+    if (t == NULL || at == NULL) {
+        st->failed = true;
         return;
     }
+    *at = (part){ PART_TEXT, transcript(st, r, from, r->first, room) };
+    *t = (turn){ .kind = TURN_USER, .content = { at, 1 }, .tokens = -1 };
+    r->phase = RUN_SUMMARIZING;
+    r->summary_effect = new_id(st);
+    show(st, r->id, SHOW_NOTE, STR("summarizing the earlier conversation so that it fits"));
+    effect *e = emit(st, EFFECT_CALL_MODEL, r->id);
+    e->id = r->summary_effect;
+    e->first = e->last = t;
+    e->system = STR(SUMMARIZER);
+    e->role = STR("fast");
+    e->max_tokens = cap;
+    e->sampling = st->s->sampling;
+    e->summarize = true;
+}
+
+static void summary_dropped(step *st, run *r, str why)
+{
+    r->phase = RUN_IDLE;
+    r->summary_effect = 0;
+    show(st, r->id, SHOW_NOTE,
+         said(st, STR("the oldest part of the conversation was dropped, as it could not be summarized: "), why));
+    call_model(st, r);
+}
+
+static void summarized(step *st, run *r, const message *m)
+{
+    size_t size = text_size(m->content);
+    char *p = size ? keep_alloc(st, 1, size) : NULL;
+    str text = p != NULL ? (str){ p, (size_t)(put_text(p, m->content) - p) } : (str){ "", 0 };
+    while (text.n > 0 && (text.p[text.n - 1] == ' ' || text.p[text.n - 1] == '\n'))
+        text.n--;
+    if (m->calls.n > 0 || text.n == 0) {
+        summary_dropped(st, r, STR("the model wrote no summary"));
+        return;
+    }
+    r->summary = one_text(st, text);
+    r->phase = RUN_IDLE;
+    r->summary_effect = 0;
+    effect *e = emit(st, EFFECT_SAVE_SUMMARY, r->id);
+    e->content = r->summary;
+    e->value = r->first != NULL ? r->first->seq : 0;
+    call_model(st, r);
+}
+
+static run *open_run(step *st, const message *m)
+{
+    core_state *s = st->s;
     run *r = find_run(s, m->run);
     if (r == NULL) {
         if (s->nruns == CORE_MAX_RUNS) {
             show(st, m->run, SHOW_ERROR, STR("too many runs at once: end one first"));
-            return;
+            return NULL;
         }
         r = &s->runs[s->nruns++];
         *r = (run){ .id = keep(st, m->run),
@@ -425,10 +585,22 @@ static void on_user_said(step *st, const message *m)
                     .tools = s->profile.tools,
                     .ntools = s->profile.ntools };
     }
-    if (r->phase != RUN_IDLE) {
-        show(st, r->id, SHOW_ERROR, STR("a turn is already running"));
-        return;
+    return r;
+}
+
+static run *begin_turn(step *st, const message *m)
+{
+    if (st->s->model != MODEL_READY) {
+        show(st, m->run, SHOW_ERROR, STR("no model is loaded yet"));
+        return NULL;
     }
+    run *r = open_run(st, m);
+    if (r != NULL && r->phase != RUN_IDLE) {
+        show(st, r->id, SHOW_ERROR, STR("a turn is already running"));
+        return NULL;
+    }
+    if (r == NULL)
+        return NULL;
     turn *t = add_turn(st, r, TURN_USER);
     t->content = keep_parts(st, m->content);
     t->tokens = m->tokens;
@@ -436,13 +608,141 @@ static void on_user_said(step *st, const message *m)
     r->rounds = 0;
     r->repeats = 0;
     r->last_calls = 0;
-    call_model(st, r);
+    return r;
+}
+
+static void on_user_said(step *st, const message *m)
+{
+    run *r = begin_turn(st, m);
+    if (r != NULL)
+        call_model(st, r);
+}
+
+static str json_quoted(step *st, str s)
+{
+    static const char hex[] = "0123456789abcdef";
+    size_t n = 2;
+    for (size_t i = 0; i < s.n; i++)
+        n += s.p[i] == '"' || s.p[i] == '\\' ? 2 : (unsigned char)s.p[i] < 0x20 ? 6 : 1;
+    char *p = keep_alloc(st, 1, n), *at = p;
+    if (p == NULL)
+        return STR("\"\"");
+    *at++ = '"';
+    for (size_t i = 0; i < s.n; i++) {
+        unsigned char c = (unsigned char)s.p[i];
+        if (c == '"' || c == '\\') {
+            *at++ = '\\';
+            *at++ = (char)c;
+        } else if (c < 0x20) {
+            at = put(at, STR("\\u00"));
+            *at++ = hex[c >> 4];
+            *at++ = hex[c & 15];
+        } else {
+            *at++ = (char)c;
+        }
+    }
+    *at++ = '"';
+    return (str){ p, n };
+}
+
+static void on_recall(step *st, const message *m)
+{
+    size_t size = text_size(m->content);
+    char *p = size ? arena_alloc(st->mem.scratch, size) : NULL;
+    str question = p != NULL ? (str){ p, (size_t)(put_text(p, m->content) - p) } : (str){ "", 0 };
+    if (question.n == 0) {
+        show(st, m->run, SHOW_ERROR, STR("recall takes a question"));
+        return;
+    }
+    run *r = begin_turn(st, m);
+    if (r == NULL)
+        return;
+    char digits[21];
+    str args = concat(st, concat(st, STR("{\"query\":"), json_quoted(st, question)), STR(",\"before\":"));
+    args = concat(st, concat(st, args, digits_of(digits, (uint64_t)r->last->seq)), STR("}"));
+    tool_call *c = keep_alloc(st, 1, sizeof *c);
+    if (c == NULL)
+        return;
+    *c = (tool_call){
+        .id = numbered(st, STR("call_"), new_id(st)), .name = STR("recall"), .args = args, .args_ok = true
+    };
+    add_turn(st, r, TURN_ASSISTANT)->calls = (tool_calls){ c, 1 };
+    pending_call *pc = &r->calls[0];
+    *pc = (pending_call){ .call_id = c->id, .name = c->name, .stage = CALL_RUNNING, .effect = new_id(st) };
+    r->ncalls = 1;
+    r->phase = RUN_WAITING_TOOLS;
+    effect *e = emit(st, EFFECT_RUN_TOOL, r->id);
+    e->id = pc->effect;
+    e->call = *c;
+    show(st, r->id, SHOW_TOOL_STARTED, c->name);
+}
+
+static void answer_unanswered(step *st, run *r)
+{
+    const turn *t = r->last;
+    size_t answered = 0;
+    while (t != NULL && t->kind == TURN_TOOL) {
+        answered++;
+        t = t->prev;
+    }
+    if (t == NULL || t->kind != TURN_ASSISTANT || t->calls.n <= answered)
+        return;
+    for (size_t i = 0; i < t->calls.n; i++) {
+        bool done = false;
+        for (const turn *u = r->last; u != t; u = u->prev)
+            done = done || str_eq(u->call_id, t->calls.at[i].id);
+        if (done)
+            continue;
+        turn *a = add_turn(st, r, TURN_TOOL);
+        a->call_id = t->calls.at[i].id;
+        a->content = one_text(st, STR("not run: the app was closed first"));
+    }
+}
+
+static void on_restore(step *st, const message *m)
+{
+    run *r = find_run(st->s, m->run);
+    if (r != NULL && (r->last != NULL || r->phase != RUN_IDLE)) {
+        show(st, m->run, SHOW_ERROR, STR("there is already a conversation here; it was not replaced"));
+        return;
+    }
+    if (m->nrestored == 0 || (r = open_run(st, m)) == NULL)
+        return;
+    const turn *first = NULL;
+    for (size_t i = 0; i < m->nrestored; i++) {
+        const turn *from = &m->restored[i];
+        turn *t = add_turn(st, r, from->kind);
+        t->content = keep_parts(st, from->content);
+        t->calls = keep_calls(st, from->calls);
+        t->call_id = keep(st, from->call_id);
+        t->model = keep(st, from->model);
+        t->adapter = keep(st, from->adapter);
+        t->tokens = from->tokens;
+        if (t->seq == m->first && t->kind == TURN_USER)
+            first = t;
+    }
+    if (m->summary.n > 0 && first != NULL) {
+        r->summary = one_text(st, keep(st, m->summary));
+        r->first = first;
+    }
+    st->restored_run = r->id;
+    st->restored_last = r->last;
+    answer_unanswered(st, r);
+    char digits[21];
+    str n = digits_of(digits, (uint64_t)m->nrestored);
+    show(st, r->id, SHOW_NOTE,
+         said(st, said(st, STR("continuing the saved conversation of "), n),
+              m->nrestored == 1 ? STR(" message") : STR(" messages")));
 }
 
 static void on_model_replied(step *st, const message *m)
 {
     const profile *p = &st->s->profile;
     run *r = find_run(st->s, m->run);
+    if (r != NULL && r->phase == RUN_SUMMARIZING && m->re == r->summary_effect) {
+        summarized(st, r, m);
+        return;
+    }
     if (r == NULL || r->phase != RUN_WAITING_MODEL || m->re != r->model_effect)
         return;
     turn *t = add_turn(st, r, TURN_ASSISTANT);
@@ -508,8 +808,8 @@ static void on_tool_finished(step *st, const message *m)
 static void stop_run(step *st, run *r)
 {
     effect *e = emit(st, EFFECT_CANCEL, r->id);
-    if (r->phase == RUN_WAITING_MODEL) {
-        e->cancel[e->ncancel++] = r->model_effect;
+    if (r->phase == RUN_WAITING_MODEL || r->phase == RUN_SUMMARIZING) {
+        e->cancel[e->ncancel++] = r->phase == RUN_SUMMARIZING ? r->summary_effect : r->model_effect;
         add_turn(st, r, TURN_ASSISTANT)->content = one_text(st, STR("(the user stopped this reply)"));
     } else {
         for (size_t i = 0; i < r->ncalls; i++) {
@@ -528,6 +828,7 @@ static void stop_run(step *st, run *r)
     }
     r->phase = RUN_IDLE;
     r->model_effect = 0;
+    r->summary_effect = 0;
     r->ncalls = 0;
     show(st, r->id, SHOW_STOPPED, (str){ NULL, 0 });
 }
@@ -638,6 +939,57 @@ static void on_tools(step *st, const message *m)
     e->value_text = off ? STR("off") : STR("on");
 }
 
+static str compact_said(bool on, bool now)
+{
+    if (on)
+        return now ? STR("compaction is now auto: when the conversation stops fitting, its oldest part is summarized")
+                   : STR("compaction is auto: when the conversation stops fitting, its oldest part is summarized");
+    return now ? STR("compaction is now off: when the conversation stops fitting, its oldest part is dropped")
+               : STR("compaction is off: when the conversation stops fitting, its oldest part is dropped");
+}
+
+static bool compact_of(str s, bool *on)
+{
+    if (str_eq(s, STR("auto")) || str_eq(s, STR("off"))) {
+        *on = str_eq(s, STR("auto"));
+        return true;
+    }
+    return false;
+}
+
+static void on_compact(step *st, const message *m)
+{
+    if (m->setting.p == NULL) {
+        note(st, (str){ NULL, 0 }, compact_said(st->s->compact_auto, false));
+        return;
+    }
+    bool on;
+    if (!compact_of(m->setting, &on)) {
+        show(st, (str){ NULL, 0 }, SHOW_ERROR, STR("the compact setting takes auto or off"));
+        return;
+    }
+    st->s->compact_auto = on;
+    note(st, (str){ NULL, 0 }, compact_said(on, true));
+    effect *e = emit(st, EFFECT_SAVE_SETTING, (str){ NULL, 0 });
+    e->text = STR("compact");
+    e->value_text = on ? STR("auto") : STR("off");
+}
+
+static void settings_compact(step *st, str saved)
+{
+    bool on;
+    if (saved.p == NULL)
+        return;
+    if (!compact_of(saved, &on)) {
+        show(st, (str){ NULL, 0 }, SHOW_ERROR, STR("the saved compact setting is not auto or off: compaction is off"));
+        st->s->compact_auto = false;
+        return;
+    }
+    st->s->compact_auto = on;
+    if (on)
+        note(st, (str){ NULL, 0 }, compact_said(true, false));
+}
+
 static void settings_tools(step *st, str saved)
 {
     bool off;
@@ -660,9 +1012,11 @@ static void on_settings(step *st, const message *m)
              STR("the settings file could not be read: the settings are the defaults"));
         st->s->memory = -1;
         st->s->tools_off = false;
+        st->s->compact_auto = false;
         return;
     }
     settings_tools(st, m->tools_setting);
+    settings_compact(st, m->compact_setting);
     if (m->setting.p == NULL)
         return;
     long memory = memory_of(m->setting);
@@ -713,6 +1067,7 @@ static void on_remember(step *st, const message *m)
 static void on_end_run(step *st, const message *m)
 {
     core_state *s = st->s;
+    emit(st, EFFECT_DELETE_SAVED, m->run);
     run *r = find_run(s, m->run);
     if (r == NULL)
         return;
@@ -842,6 +1197,10 @@ static void on_model_failed(step *st, const message *m)
     core_state *s = st->s;
     if (m->run.n) {
         run *r = find_run(s, m->run);
+        if (r != NULL && r->phase == RUN_SUMMARIZING && m->re == r->summary_effect) {
+            summary_dropped(st, r, m->reason.n ? m->reason : STR("the model failed"));
+            return;
+        }
         if (r != NULL && r->phase == RUN_WAITING_MODEL && m->re == r->model_effect) {
             add_turn(st, r, TURN_ASSISTANT)->content = one_text(st, STR("(this reply failed)"));
             end_turn(st, r, said(st, STR("the model failed: "), m->reason));
@@ -860,6 +1219,40 @@ static void on_model_failed(step *st, const message *m)
     str why = said(st, said(st, STR("could not load "), s->plan.name), STR(": "));
     show(st, (str){ NULL, 0 }, SHOW_ERROR, said(st, why, m->reason));
     plan_and_load(st);
+}
+
+static const run *find_run_in(const core_state *s, str id)
+{
+    for (size_t i = 0; i < s->nruns; i++)
+        if (str_eq(s->runs[i].id, id))
+            return &s->runs[i];
+    return NULL;
+}
+
+static void save_new_turns(step *st, const core_state *before)
+{
+    for (size_t i = 0; i < st->s->nruns; i++) {
+        const run *r = &st->s->runs[i];
+        const run *old = find_run_in(before, r->id);
+        const turn *stop = old != NULL ? old->last : NULL;
+        if (st->restored_run.p != NULL && str_eq(r->id, st->restored_run))
+            stop = st->restored_last;
+        size_t n = 0;
+        for (const turn *t = r->last; t != NULL && t != stop; t = t->prev)
+            n++;
+        if (n == 0)
+            continue;
+        const turn **list = arena_alloc(st->mem.scratch, n * sizeof *list);
+        if (list == NULL) {
+            st->failed = true;
+            return;
+        }
+        size_t k = n;
+        for (const turn *t = r->last; k > 0; t = t->prev)
+            list[--k] = t;
+        for (k = 0; k < n; k++)
+            emit(st, EFFECT_SAVE_TURN, r->id)->last = list[k];
+    }
 }
 
 void core_init(core_state *state, const profile *p)
@@ -892,7 +1285,12 @@ bool core_update(const core_state *state, const message *m, core_memory mem, cor
     case MSG_REMEMBER: on_remember(&st, m); break;
     case MSG_SETTINGS: on_settings(&st, m); break;
     case MSG_TOOLS: on_tools(&st, m); break;
+    case MSG_COMPACT: on_compact(&st, m); break;
+    case MSG_RECALL: on_recall(&st, m); break;
+    case MSG_RESTORE: on_restore(&st, m); break;
     case MSG_FEEDBACK: break;
     }
+    if (!st.failed)
+        save_new_turns(&st, state);
     return !st.failed;
 }

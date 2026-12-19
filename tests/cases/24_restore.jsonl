@@ -1,0 +1,15 @@
+# A saved conversation comes back with restore: its turns, and the summary of what was cut before the turn named
+# first. Restored turns are not saved again. A tool call the app was closed before running gets an answer. end_run
+# deletes what was saved.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1003}
+{"v":1,"kind":"restore","run":"main","turns":[{"role":"user","parts":[{"type":"text","text":"old question"}],"tokens":4},{"role":"assistant","parts":[{"type":"text","text":"old answer"}],"model":"medium-4b","tokens":4},{"role":"user","parts":[{"type":"text","text":"What time is it?"}],"tokens":5},{"role":"assistant","parts":[],"tool_calls":[{"id":"c9","name":"clock","args":{}}],"tokens":3}],"summary":"The user asked an old question.","first":2,"now":1500}
+{"v":1,"kind":"restore","run":"main","turns":[{"role":"user","parts":[{"type":"text","text":"again"}]}],"now":1501}
+{"v":1,"kind":"restore","run":"other","turns":[{"role":"robot","parts":[]}],"now":1502}
+{"v":1,"kind":"restore","run":"other","turns":{"role":"user"},"now":1503}
+{"v":1,"kind":"restore","run":"other","turns":[],"now":1504}
+{"v":1,"kind":"user_said","run":"main","parts":[{"type":"text","text":"hello"}],"tokens":2,"now":2000}
+{"v":1,"kind":"model_replied","run":"main","re":3,"parts":[{"type":"text","text":"hi"}],"tokens":1,"now":2001}
+{"v":1,"kind":"end_run","run":"main","now":2002}

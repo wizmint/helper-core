@@ -347,6 +347,9 @@ static const struct {
     { "remember", MSG_REMEMBER },
     { "settings", MSG_SETTINGS },
     { "tools", MSG_TOOLS },
+    { "compact", MSG_COMPACT },
+    { "recall", MSG_RECALL },
+    { "restore", MSG_RESTORE },
 };
 
 static bool get_setting_text(reader *r, yyjson_val *obj, const char *key, str *out)
@@ -372,6 +375,44 @@ static bool get_setting_text(reader *r, yyjson_val *obj, const char *key, str *o
     return out->p != NULL || fail(r, key);
 }
 
+static bool get_restored(reader *r, yyjson_val *root, message *m)
+{
+    static const char *const roles[] = { "user", "assistant", "tool" };
+    bool ok;
+    yyjson_val *arr = get_arr(r, root, "turns", &ok);
+    m->nrestored = 0;
+    if (!ok)
+        return false;
+    size_t count = arr != NULL ? yyjson_arr_size(arr) : 0;
+    if (count > CORE_MAX_RESTORED)
+        return fail(r, "turns (more than the core takes)");
+    if (count == 0)
+        return true;
+    turn *at = alloc_items(r, count, sizeof *at);
+    if (at == NULL)
+        return fail(r, "turns");
+    size_t i, max;
+    yyjson_val *v;
+    yyjson_arr_foreach (arr, i, max, v) {
+        str role;
+        if (!yyjson_is_obj(v) || !get_str(r, v, "role", true, &role))
+            return fail(r, "turns");
+        size_t kind = 0;
+        while (kind < 3 && !str_eq(role, (str){ roles[kind], strlen(roles[kind]) }))
+            kind++;
+        if (kind == 3)
+            return fail(r, "turns.role");
+        at[i] = (turn){ .kind = (turn_kind)kind };
+        if (!get_parts(r, v, &at[i].content) || !get_calls(r, v, &at[i].calls)
+            || !get_str(r, v, "call", kind == TURN_TOOL, &at[i].call_id) || !get_str(r, v, "model", false, &at[i].model)
+            || !get_str(r, v, "adapter", false, &at[i].adapter) || !get_long(r, v, "tokens", -1, -1, &at[i].tokens))
+            return fail(r, "turns");
+    }
+    m->restored = at;
+    m->nrestored = count;
+    return true;
+}
+
 static bool decode_fields(reader *r, yyjson_val *root, message *m)
 {
     str ignored;
@@ -386,6 +427,7 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
         return get_u64(r, root, "re", true, &m->re) && get_str(r, root, "reason", false, &m->reason)
                && get_str(r, root, "run", false, &m->run);
     case MSG_USER_SAID:
+    case MSG_RECALL:
         return get_str(r, root, "run", true, &m->run) && get_str(r, root, "parent", false, &m->parent)
                && get_parts(r, root, &m->content) && get_long(r, root, "tokens", -1, -1, &m->tokens)
                && get_bool(r, root, "think", false, &m->think);
@@ -409,9 +451,14 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
             return true;
         }
         return get_setting_text(r, saved, "memory", &m->setting)
-               && get_setting_text(r, saved, "tools", &m->tools_setting);
+               && get_setting_text(r, saved, "tools", &m->tools_setting)
+               && get_setting_text(r, saved, "compact", &m->compact_setting);
     }
-    case MSG_TOOLS: return get_setting_text(r, root, "state", &m->setting);
+    case MSG_TOOLS:
+    case MSG_COMPACT: return get_setting_text(r, root, "state", &m->setting);
+    case MSG_RESTORE:
+        return get_str(r, root, "run", true, &m->run) && get_restored(r, root, m)
+               && get_str(r, root, "summary", false, &m->summary) && get_long(r, root, "first", 0, 0, &m->first);
     case MSG_REGISTRY: return get_registry(r, root, m);
     case MSG_FEEDBACK:
         return get_str(r, root, "run", false, &m->run) && get_str(r, root, "item", false, &ignored)
@@ -552,9 +599,31 @@ static yyjson_mut_val *write_call(yyjson_mut_doc *d, const tool_call *c)
     return o;
 }
 
-static yyjson_mut_val *write_turns(yyjson_mut_doc *d, arena *scratch, const turn *first, const turn *last)
+static yyjson_mut_val *write_turn(yyjson_mut_doc *d, const turn *t)
 {
     static const char *const roles[] = { "user", "assistant", "tool" };
+    yyjson_mut_val *o = yyjson_mut_obj(d);
+    yyjson_mut_obj_add_str(d, o, "role", roles[t->kind]);
+    if (t->kind == TURN_TOOL)
+        add_str(d, o, "call", t->call_id);
+    yyjson_mut_obj_add_val(d, o, "parts", write_parts(d, t->content));
+    if (t->calls.n > 0) {
+        yyjson_mut_val *calls = yyjson_mut_arr(d);
+        for (size_t j = 0; j < t->calls.n; j++)
+            yyjson_mut_arr_add_val(calls, write_call(d, &t->calls.at[j]));
+        yyjson_mut_obj_add_val(d, o, "tool_calls", calls);
+    }
+    if (t->model.n)
+        add_str(d, o, "model", t->model);
+    if (t->adapter.n)
+        add_str(d, o, "adapter", t->adapter);
+    if (t->tokens >= 0)
+        yyjson_mut_obj_add_sint(d, o, "tokens", t->tokens);
+    return o;
+}
+
+static yyjson_mut_val *write_turns(yyjson_mut_doc *d, arena *scratch, const turn *first, const turn *last)
+{
     yyjson_mut_val *arr = yyjson_mut_arr(d);
     size_t n = 0;
     for (const turn *t = last; t != NULL; t = t->prev) {
@@ -570,27 +639,8 @@ static yyjson_mut_val *write_turns(yyjson_mut_doc *d, arena *scratch, const turn
     size_t i = n;
     for (const turn *t = last; i > 0; t = t->prev)
         list[--i] = t;
-    for (i = 0; i < n; i++) {
-        const turn *t = list[i];
-        yyjson_mut_val *o = yyjson_mut_obj(d);
-        yyjson_mut_obj_add_str(d, o, "role", roles[t->kind]);
-        if (t->kind == TURN_TOOL)
-            add_str(d, o, "call", t->call_id);
-        yyjson_mut_obj_add_val(d, o, "parts", write_parts(d, t->content));
-        if (t->calls.n > 0) {
-            yyjson_mut_val *calls = yyjson_mut_arr(d);
-            for (size_t j = 0; j < t->calls.n; j++)
-                yyjson_mut_arr_add_val(calls, write_call(d, &t->calls.at[j]));
-            yyjson_mut_obj_add_val(d, o, "tool_calls", calls);
-        }
-        if (t->model.n)
-            add_str(d, o, "model", t->model);
-        if (t->adapter.n)
-            add_str(d, o, "adapter", t->adapter);
-        if (t->tokens >= 0)
-            yyjson_mut_obj_add_sint(d, o, "tokens", t->tokens);
-        yyjson_mut_arr_add_val(arr, o);
-    }
+    for (i = 0; i < n; i++)
+        yyjson_mut_arr_add_val(arr, write_turn(d, list[i]));
     return arr;
 }
 
@@ -622,6 +672,9 @@ static const char *const effect_names[] = {
     [EFFECT_ERROR] = "error",
     [EFFECT_SAVE_SETTING] = "save_setting",
     [EFFECT_CLEAR_CACHE] = "clear_cache",
+    [EFFECT_SAVE_TURN] = "save_turn",
+    [EFFECT_SAVE_SUMMARY] = "save_summary",
+    [EFFECT_DELETE_SAVED] = "delete_saved",
 };
 
 static const char *const show_names[] = {
@@ -686,6 +739,8 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
         yyjson_mut_obj_add_val(d, o, "sampling", sm);
         if (e->think)
             yyjson_mut_obj_add_bool(d, o, "think", true);
+        if (e->summarize)
+            yyjson_mut_obj_add_str(d, o, "purpose", "summary");
         yyjson_mut_obj_add_val(d, o, "request", write_request(d, scratch, e));
         break;
     case EFFECT_RUN_TOOL: yyjson_mut_obj_add_val(d, o, "call", write_call(d, &e->call)); break;
@@ -702,6 +757,15 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
         break;
     case EFFECT_ERROR: add_str(d, o, "reason", e->text); break;
     case EFFECT_CLEAR_CACHE: yyjson_mut_obj_add_int(d, o, "slot", e->slot); break;
+    case EFFECT_SAVE_TURN:
+        yyjson_mut_obj_add_sint(d, o, "seq", e->last->seq);
+        yyjson_mut_obj_add_val(d, o, "turn", write_turn(d, e->last));
+        break;
+    case EFFECT_SAVE_SUMMARY:
+        add_str(d, o, "text", e->content.n ? e->content.at[0].text : (str){ "", 0 });
+        yyjson_mut_obj_add_sint(d, o, "first", e->value);
+        break;
+    case EFFECT_DELETE_SAVED: break;
     case EFFECT_SAVE_SETTING:
         add_str(d, o, "key", e->text);
         if (e->value_text.p != NULL)

@@ -14,10 +14,25 @@
                them, which makes each request
                smaller; [33m/tools on[0m brings them
                back. Kept for later sessions.
+[33m/compact[0m       what happens when the conversation
+               stops fitting the model's context:
+               [33m/compact off[0m drops its oldest
+               part, [33m/compact auto[0m has the model
+               summarize it first. Off unless you
+               turn it on; kept for later
+               sessions; [33m/compact[0m alone shows it.
+[33m/recall Q[0m      search everything said in this
+               conversation, also what the model
+               no longer sees, and answer the
+               question Q from what is found.
+               [33m/recall[0m alone says how much it can
+               search.
 [33m/new[0m           start a new conversation: the old
-               one is gone for good, from the
-               model's memory too, and the screen
-               is cleared
+               one is deleted for good, from this
+               computer and from the model's
+               memory, and the screen is cleared.
+               The conversation is otherwise kept
+               when you quit.
 [33m/forget[0m        the model forgets the conversation
                so far
 [33m/remember[0m      it remembers it again, as much as
@@ -29,3 +44,4 @@
 [1m›[0m [38;5;75m[0m
 --- stderr
 --- exit 0
+--- no conversation kept

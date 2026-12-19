@@ -27,7 +27,7 @@ memory='memcpy|memmove|memset|memcmp|bzero|memcpy_chk|memmove_chk|memset_chk|str
 
 status=0
 check "pure core" "$compiler|$memory" \
-    "$build/arena.o" "$build/plan.o" "$build/registry.o" "$build/compact.o" "$build/update.o" || status=1
+    "$build/arena.o" "$build/plan.o" "$build/registry.o" "$build/reclaim.o" "$build/update.o" || status=1
 check "boundary" "$compiler|$memory|malloc|realloc|free|calloc|memchr|strcmp|strncmp" \
-    "$build/arena.o" "$build/plan.o" "$build/registry.o" "$build/compact.o" "$build/update.o" "$build/codec.o" "$build/abi.o" "$build/yyjson.o" || status=1
+    "$build/arena.o" "$build/plan.o" "$build/registry.o" "$build/reclaim.o" "$build/update.o" "$build/codec.o" "$build/abi.o" "$build/yyjson.o" || status=1
 exit $status

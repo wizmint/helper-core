@@ -213,6 +213,11 @@ static void end_reasoning(shell *sh)
 static void progress(void *ctx, const char *reasoning, const char *text, int tokens)
 {
     shell *sh = ctx;
+    if (sh->quiet) {
+        fprintf(stderr, "\r  %s… %d tokens%s", NOTE, tokens, PLAIN);
+        sh->counting = 1;
+        return;
+    }
     if (*reasoning == '\0' && *text == '\0') {
         if (sh->streamed_reasoning.n == 0 && sh->streamed_text.n == 0) {
             fprintf(stderr, "\r  %s… %d tokens%s", NOTE, tokens, PLAIN);
@@ -248,6 +253,7 @@ static void call(shell *sh, yyjson_val *effect)
     model_sampling sampling = read_sampling(yyjson_obj_get(effect, "sampling"));
     generate_status status = GENERATE_FAILED;
     sh->streamed_reasoning.n = sh->streamed_text.n = 0;
+    sh->quiet = strcmp(str_of(effect, "purpose"), "summary") == 0;
     if (sh->model == NULL)
         snprintf(err, sizeof err, "no model is loaded");
     else if (request != NULL) {
@@ -259,6 +265,7 @@ static void call(shell *sh, yyjson_val *effect)
         generating = 0;
     }
     free(request);
+    sh->quiet = 0;
     if (sh->counting)
         fputs("\r\033[K", stderr);
     sh->counting = 0;
@@ -296,10 +303,13 @@ static void call(shell *sh, yyjson_val *effect)
 
 static void tool(shell *sh, yyjson_val *effect)
 {
-    yyjson_val *c = yyjson_obj_get(effect, "call");
-    char *args = yyjson_val_write(yyjson_obj_get(c, "args"), 0, NULL);
-    char out[1024];
-    int ok = tool_run(str_of(c, "name"), args != NULL ? args : "{}", out, sizeof out);
+    yyjson_val *c = yyjson_obj_get(effect, "call"), *a = yyjson_obj_get(c, "args");
+    char *args = yyjson_val_write(a, 0, NULL);
+    char out[8192];
+    int ok = strcmp(str_of(c, "name"), "recall") == 0
+                 ? store_recall(sh->store, str_of(effect, "run"), str_of(a, "query"),
+                                (long)yyjson_get_sint(yyjson_obj_get(a, "before")), out, sizeof out)
+                 : tool_run(str_of(c, "name"), args != NULL ? args : "{}", out, sizeof out);
     free(args);
     if (ok < 0)
         snprintf(out, sizeof out, "this shell has no tool called %s", str_of(c, "name"));
@@ -392,6 +402,19 @@ static int deliver(shell *sh, helper_core *core, char *msg)
                 fprintf(sh->log, "%s\n", line);
             fflush(sh->log);
             free(line);
+        } else if (strcmp(kind, "save_turn") == 0) {
+            if (sh->store != NULL
+                && !store_save_turn(sh->store, str_of(e, "run"), (long)yyjson_get_sint(yyjson_obj_get(e, "seq")),
+                                    yyjson_obj_get(e, "turn"), (int64_t)time(NULL)))
+                fprintf(stderr, "helper: could not save the conversation\n");
+        } else if (strcmp(kind, "save_summary") == 0) {
+            if (sh->store != NULL
+                && !store_save_summary(sh->store, str_of(e, "run"), str_of(e, "text"),
+                                       (long)yyjson_get_sint(yyjson_obj_get(e, "first"))))
+                fprintf(stderr, "helper: could not save the summary\n");
+        } else if (strcmp(kind, "delete_saved") == 0) {
+            if (sh->store != NULL && !store_delete(sh->store, str_of(e, "run")))
+                fprintf(stderr, "helper: could not delete the saved conversation\n");
         } else if (strcmp(kind, "show") == 0) {
             show(sh, e);
         } else if (strcmp(kind, "error") == 0) {
@@ -428,10 +451,14 @@ int drain(shell *sh, helper_core *core)
 }
 
 int chat_main(helper_core *core, const char *models_dir, const char *registry_path, const char *settings_path,
-              FILE *log, int think)
+              const char *store_path, FILE *log, int think)
 {
     use_colors();
     shell sh = { .models_dir = models_dir, .settings_path = settings_path, .log = log, .think = think };
+    char err[512];
+    sh.store = store_path != NULL ? store_open(store_path, err, sizeof err) : NULL;
+    if (store_path != NULL && sh.store == NULL)
+        printf("%sthe conversation will not be kept after you quit: %s%s\n", NOTE, err, PLAIN);
     platform_on_interrupt(on_interrupt);
     yyjson_mut_val *root;
     yyjson_mut_doc *d = message("start", &root);
@@ -447,6 +474,9 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
         fprintf(stderr, "helper: no model could be loaded from %s\n", models_dir);
         ok = 0;
     }
+    char *saved = ok ? store_restore_message(sh.store, "main") : NULL;
+    if (saved != NULL)
+        ok = push(&sh.q, saved) && drain(&sh, core);
     char line[8192];
     while (ok) {
         if (sh.stopped)
@@ -480,6 +510,7 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
     }
     printf("\n");
     model_free(sh.model);
+    store_close(sh.store);
     free(sh.q.items);
     free(sh.streamed_reasoning.p);
     free(sh.streamed_text.p);
