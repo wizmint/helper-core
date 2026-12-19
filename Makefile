@@ -4,7 +4,9 @@
 #   make test       the tests in tests/cases through the core, and tests/shell through the chat on a fake model
 #   make check      the symbol check: the core links against nothing that reaches the outside world
 #   make sanitize   the tests again under AddressSanitizer and UndefinedBehaviorSanitizer
-#   make fuzz       the fuzzer (clang with libFuzzer, as on Linux)
+#   make fuzz       the fuzzer (clang with libFuzzer, as on Linux; on a Mac, LLVM's own clang: CC=.../bin/clang)
+#   make fuzz-run   build it and run it for FUZZ_TIME seconds (600), from the test sessions and the dictionary;
+#                   what it finds is kept in build-fuzz/corpus, so the next run goes on from there
 #   make shell-test the terminal shell's chat mode with a scripted fake model (build/helper-fake): tests/shell
 #   make chat       the terminal shell with a real model (build-chat/helper): needs CMake and a C++17 compiler, and
 #                   builds llama.cpp from vendor/llama.cpp (git submodule update --init) the first time
@@ -92,4 +94,11 @@ chat:
 clean:
 	rm -rf build build-san build-fuzz
 
-.PHONY: all test check sanitize fuzz chat clean shell-test
+FUZZ_TIME ?= 600
+fuzz-run: fuzz
+	sh tools/fuzz_seeds.sh build-fuzz/seeds
+	mkdir -p build-fuzz/corpus build-fuzz/crashes
+	./build-fuzz/fuzz_send -max_total_time=$(FUZZ_TIME) -max_len=65536 -dict=fuzz/messages.dict \
+		-artifact_prefix=build-fuzz/crashes/ -print_final_stats=1 build-fuzz/corpus build-fuzz/seeds
+
+.PHONY: all test check sanitize fuzz fuzz-run chat clean shell-test

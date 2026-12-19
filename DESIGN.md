@@ -236,8 +236,8 @@ the terminal shell (section 12), which comes before any other shell. **It define
 
 ## 9. Checks
 
-**Where this stands:** everything below except fuzzing runs today, by hand, on macOS (`make test`, `make sanitize`,
-`make check`). CI is written (macOS, Linux, Windows on every push) but not running yet: it needs GitHub's `workflow`
+**Where this stands:** everything below runs today, by hand, on macOS (`make test`, `make sanitize`, `make check`;
+fuzzing only once so far). CI is written (macOS, Linux, Windows on every push) but not running yet: it needs GitHub's `workflow`
 permission for the repository. Until it runs, Linux and Windows are untested, and the Windows platform file has never
 been compiled.
 
@@ -251,10 +251,13 @@ been compiled.
   turns, parallel calls finishing out of order, Stop at each stage with late results, bad input, a model repeating
   itself and the context cut.
 - **Sanitizers** (`make sanitize`): the same tests under AddressSanitizer and UndefinedBehaviorSanitizer.
-- **Fuzzing** (`make fuzz`, meant for Linux CI): arbitrary bytes through the public interface, one message per line,
-  starting from the test sessions. **Not run yet.** The target is written (`fuzz/fuzz_send.c`), but Apple's clang has
-  no libFuzzer and CI is not running. Until it runs, the core is checked only against the inputs the sessions above
-  were written with, so this is the largest gap in its proof.
+- **Fuzzing** (`make fuzz-run`, meant for Linux CI; on a Mac it needs LLVM's own clang, as Apple's has no libFuzzer):
+  arbitrary bytes through the public interface, one message per line, starting from the test sessions and a
+  dictionary of the core's message words (`fuzz/messages.dict`). The core's memory is compacted after every message,
+  and an input may start with a configuration. What it finds is kept in `build-fuzz/corpus`, so each run goes on from
+  the last. **Run once so far:** 10 minutes, 250,283 inputs, no crash, leak or undefined behavior. That run never
+  reached compaction or the reading of a configuration; the target now does both, but has not run since. Fuzzing is
+  meant to run a few minutes in CI on every push and for longer overnight, not while someone waits.
 - Warnings as errors.
 
 ## 10. The model plan
