@@ -1,4 +1,3 @@
-/* The public interface: it owns the memory, decodes, runs the pure update and encodes (DESIGN.md section 3). */
 #define HELPER_CORE_BUILD
 #include "helper_core.h"
 
@@ -10,7 +9,6 @@
 
 enum { BLOCK = 64 * 1024 };
 
-/* The keep arena is compacted when it reaches twice what was live after the last time, and not below this. */
 static const size_t COMPACT_FLOOR = 4u << 20;
 
 struct helper_core {
@@ -136,7 +134,7 @@ char *helper_core_send(helper_core *c, const char *message_json)
     }
     arena_reset(&scratch);
     if (arena_size(&c->keep) > c->compact_at)
-        (void)helper_core_compact(c);   /* when it cannot, the core goes on as it was, and tries again later */
+        (void)helper_core_compact(c);
     if (out == NULL)
         out = copy_text("{\"effects\":[{\"v\":1,\"kind\":\"error\",\"reason\":\"out of memory\"}]}");
     return out;

@@ -1,17 +1,3 @@
-"""Builds registry/models.json, the model registry shipped with the app, from registry/sources.json.
-
-Run when the app is released, online; the app itself never goes online for it. For each model in the sources:
-
-  - which model it is: general.basename, size_label and finetune from the header of one of its GGUF files, read from
-    the file's first megabytes (the model is not downloaded);
-  - the makers' sampling: the header's general.sampling.*, then the original repository's generation_config.json over
-    it, then what the sources copied from the model card (checked by hand) over both.
-
-    python3 -I tools/build_registry.py            # rewrite registry/models.json
-    python3 -I tools/build_registry.py --check    # print it, write nothing
-
-Standard library only. The core decides which entry fits a model (src/registry.c); this only gathers.
-"""
 from __future__ import annotations
 
 import argparse
@@ -26,7 +12,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gguf_header  # noqa: E402
+import gguf_header
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES, TARGET = ROOT / "registry" / "sources.json", ROOT / "registry" / "models.json"
@@ -34,14 +20,11 @@ HUB = "https://huggingface.co"
 AGENT = {"User-Agent": "helper-core-registry-builder"}
 SETTINGS = ("temperature", "top_p", "top_k", "min_p", "presence_penalty")
 
-# Certificates are always checked. Python from python.org on macOS comes with none of its own: then the system's.
 TLS = ssl.create_default_context()
 if not TLS.get_ca_certs() and os.path.exists("/etc/ssl/cert.pem"):
     TLS.load_verify_locations("/etc/ssl/cert.pem")
 
-
 def fetch(url: str, *, size: int | None = None, tries: int = 3) -> bytes | None:
-    """The body at url (its first `size` bytes when given), or None when it does not exist."""
     headers = dict(AGENT, **({"Range": f"bytes=0-{size - 1}"} if size else {}))
     for attempt in range(tries):
         try:
@@ -58,7 +41,6 @@ def fetch(url: str, *, size: int | None = None, tries: int = 3) -> bytes | None:
         time.sleep(2 * (attempt + 1))
     return None
 
-
 def fetch_json(url: str):
     body = fetch(url)
     try:
@@ -66,16 +48,13 @@ def fetch_json(url: str):
     except ValueError:
         return None
 
-
 def pick_file(files: list[str]) -> str | None:
-    """A GGUF of the model itself (not a vision projector), preferring a common quantization."""
     ggufs = [f for f in files if f.endswith(".gguf") and "mmproj" not in f.lower()]
     for quant in ("Q4_K_M", "Q4_0", "Q8_0"):
         for f in ggufs:
             if quant in f and "-of-" not in f:
                 return f
     return next((f for f in ggufs if "-of-0" not in f or "-00001-of-" in f), None)
-
 
 def header(repo: str, file: str) -> dict:
     url = f"{HUB}/{repo}/resolve/main/{urllib.parse.quote(file)}"
@@ -89,16 +68,13 @@ def header(repo: str, file: str) -> dict:
             continue
     raise SystemExit(f"{repo}: the header of {file} is longer than 64 MB")
 
-
 def settings_of(source: dict, names: dict) -> dict:
-    """The sampling settings in `source`, read under `names` (setting -> key there); numbers only."""
     found = {}
     for setting, key in names.items():
         value = source.get(key)
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             found[setting] = int(value) if setting == "top_k" else round(float(value), 4)
     return found
-
 
 def build(spec: dict) -> dict | None:
     repo = spec["gguf"]
@@ -140,9 +116,8 @@ def build(spec: dict) -> dict | None:
     entry["sources"] = sources
     return entry
 
-
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="print, don't write")
     args = parser.parse_args(argv)
     models, seen = [], set()
@@ -168,7 +143,6 @@ def main(argv=None):
     else:
         TARGET.write_text(text, "utf-8")
         print(f"[registry] wrote {TARGET} ({len(models)} models)", file=sys.stderr)
-
 
 if __name__ == "__main__":
     main()

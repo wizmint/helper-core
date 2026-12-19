@@ -1,21 +1,6 @@
-/* The terminal shell (DESIGN.md section 12). Built with `make chat`, it also has the chat mode (chat_mode.c):
- *
- *   helper chat [--config FILE] [--models DIR] [--registry FILE] [--settings FILE] [--log FILE] [--think]
- *
- * The modes that need no model:
- *
- *   helper drive [--config FILE] [--log FILE] [--compact]
- *       Reads messages from standard input, one JSON object per line, gives each to the core and prints what came
- *       in ("<") and every effect that came out (">"). Blank lines are skipped; lines starting with # are printed as
- *       they are. With --log, every append_log effect is written to FILE: that file is the session's record.
- *
- *   helper replay [--config FILE] LOG
- *       Runs a saved log through a new core and prints the effects, as drive does, leaving out append_log.
- */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
 
 #include "default_profile.h"
 #ifdef HELPER_CHAT
@@ -66,7 +51,6 @@ static char *read_file(const char *path)
     return buf;
 }
 
-/* One line without its ending, in *buf; false at the end of the input. */
 static int read_line(FILE *f, char **buf, size_t *cap)
 {
     size_t n = 0;
@@ -100,7 +84,6 @@ static int is_kind(yyjson_val *effect, const char *kind)
     return k != NULL && yyjson_is_str(k) && strcmp(yyjson_get_str(k), kind) == 0;
 }
 
-/* Prints each effect on its own line; writes append_log messages to `log` when there is one. */
 static int show_effects(const char *result, int replaying, FILE *log)
 {
     yyjson_doc *doc = yyjson_read(result, strlen(result), 0);
@@ -160,7 +143,7 @@ int main(int argc, char **argv)
         else if (chatting && strcmp(argv[i], "--think") == 0)
             think = 1;
         else if (strcmp(argv[i], "--compact") == 0)
-            compact = 1;   /* compact after every message: for the tests, to check it changes nothing */
+            compact = 1;
         else if (!replaying && strcmp(argv[i], "--log") == 0 && i + 1 < argc)
             log_path = argv[++i];
         else if (replaying && replay_path == NULL && argv[i][0] != '-')
@@ -197,7 +180,6 @@ int main(int argc, char **argv)
 
 #ifdef HELPER_CHAT
     if (chatting) {
-        /* By default, registry/models.json in the folder above the program's: the repository's, for a build. */
         char beside[4096];
         if (registry_path == NULL) {
             const char *slash = strrchr(argv[0], '/');

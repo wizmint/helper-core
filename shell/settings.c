@@ -1,4 +1,3 @@
-/* The files the shell reads and writes for the core (settings.h). */
 #include "settings.h"
 
 #include <stdio.h>
@@ -8,7 +7,6 @@
 #include "messages.h"
 #include "screen.h"
 
-/* A JSON file, to change; NULL when it is missing (and *missing is set) or unreadable. */
 static yyjson_mut_doc *read_json(const char *path, int *missing)
 {
     FILE *f = fopen(path, "rb");
@@ -31,7 +29,6 @@ static yyjson_mut_doc *read_json(const char *path, int *missing)
     return d;
 }
 
-/* The app's model registry as a message for the core: the file with "kind" and "now" added; NULL without one. */
 char *registry_message(const char *path)
 {
     int missing;
@@ -52,8 +49,6 @@ char *registry_message(const char *path)
     return finish(d, root);
 }
 
-/* The settings kept from earlier sessions, for the core at the start: the whole file as it is (null when it could
- * not be read), for the core to take what it knows. NULL when there is no file. */
 char *settings_message(const char *path)
 {
     int missing = 1;
@@ -75,7 +70,7 @@ save_result settings_save(const char *path, const char *key, yyjson_val *value)
     int missing;
     yyjson_mut_doc *d = read_json(path, &missing);
     yyjson_mut_val *root = d != NULL ? yyjson_mut_doc_get_root(d) : NULL;
-    if (!missing && (root == NULL || !yyjson_mut_is_obj(root))) {   /* never write over what could not be read */
+    if (!missing && (root == NULL || !yyjson_mut_is_obj(root))) {
         yyjson_mut_doc_free(d);
         return SAVE_UNREADABLE;
     }

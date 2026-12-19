@@ -1,17 +1,12 @@
-/* Version 0 of the plan: the largest installed model that can hold a conversation whose weights, context memory and working buffers fit in the
- * memory left to it, at the context the profile wants or, failing that, at a shorter one down to MIN_CONTEXT.
- * The reserves are the lab's (localai/models/fit.py); the rest of fit.py (GPU and RAM split, MoE and hybrid models,
- * speed) comes over in later passes. */
 #include "plan.h"
 
 #define GB ((uint64_t)1 << 30)
 
 enum { MIN_CONTEXT = 2048 };
 
-static const uint64_t BUFFERS = 3 * GB / 2;      /* llama.cpp's working buffers at their peak */
-static const uint64_t GPU_RESERVE = 4 * GB / 5;  /* what the desktop and the driver keep of a separate GPU */
+static const uint64_t BUFFERS = 3 * GB / 2;
+static const uint64_t GPU_RESERVE = 4 * GB / 5;
 
-/* What the system and other programs keep of RAM: 2 GB + 12%, at least 2 GB and at most 8 GB (fit.py). */
 static uint64_t ram_reserve(uint64_t ram)
 {
     uint64_t reserve = 2 * GB + ram / 100 * 12;
@@ -26,7 +21,6 @@ static uint64_t room(const hardware *hw)
     return hw->ram > reserve ? hw->ram - reserve : 0;
 }
 
-/* The longest context, at most `wanted`, at which the model fits in `space`; 0 when it does not fit at all. */
 static long fitting_context(const model_entry *m, uint64_t space, long wanted)
 {
     long ctx = wanted;

@@ -1,6 +1,5 @@
-/* platform.h for macOS, Linux and the other POSIX systems. */
-#define _DEFAULT_SOURCE   /* sysconf's _SC_PHYS_PAGES on glibc */
-#define _DARWIN_C_SOURCE  /* sysctlbyname with a strict -std=c11 on macOS */
+#define _DEFAULT_SOURCE
+#define _DARWIN_C_SOURCE
 
 #include "platform.h"
 
@@ -131,7 +130,7 @@ bool platform_settings_path(char *out, size_t n)
         return false;
     if (len < 0 || (size_t)len + sizeof "/settings.json" > n)
         return false;
-    if (xdg == NULL || xdg[0] != '/') {   /* ~/.config may not exist yet */
+    if (xdg == NULL || xdg[0] != '/') {
         out[len - (int)sizeof "/helper" + 1] = '\0';
         (void)mkdir(out, 0700);
         out[len - (int)sizeof "/helper" + 1] = '/';

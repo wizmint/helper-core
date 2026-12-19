@@ -1,4 +1,3 @@
-/* The terminal shell's profile when none is given: a plain helper with the two version-0 tools. */
 #ifndef HELPER_DEFAULT_PROFILE_H
 #define HELPER_DEFAULT_PROFILE_H
 

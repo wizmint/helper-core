@@ -1,22 +1,3 @@
-/* The terminal shell's chat mode (DESIGN.md section 12): a conversation with a real model through the core.
- *
- *   helper chat [--config FILE] [--models DIR] [--registry FILE] [--settings FILE] [--log FILE] [--think]
- *
- * The shell does what the core's effects say and decides nothing: it reads the hardware and the model files, loads
- * the model the core picks, runs the model and the tools, and prints. With --log, the session is recorded and
- * `helper replay` runs it back.
- *
- * Ctrl-C stops a reply, and a second one before it has stopped quits at once. At the prompt, Ctrl-C, Ctrl-D, an
- * empty line, /quit, /exit, quit or exit quits. What was typed while a reply ran is dropped when the reply is
- * stopped, so it is not sent as new questions. /help lists the commands.
- *
- * The parts: this file runs the conversation and the effects that do work; commands.c the commands; screen.c the
- * colors and drawing; messages.c the JSON to and from the core; settings.c the files kept for the core.
- *
- * Colors: what the user types is blue, commands yellow, the model's reasoning dark grey, the shell's own notes dim.
- * The model's Markdown (headings, lists, quotes, code, **bold** and the rest) is shown with styles (markup.c).
- * None when the output is not a terminal (unless CLICOLOR_FORCE is set) or NO_COLOR is set (no-color.org).
- */
 #include "chat_mode.h"
 
 #include <signal.h>
@@ -25,7 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-
 
 #include "chat_shell.h"
 #include "commands.h"
@@ -41,9 +21,6 @@
 
 static volatile sig_atomic_t interrupted, generating;
 
-/* While a reply is generated, the first Ctrl-C asks it to stop; any other Ctrl-C quits at once. Deciding here, with
- * no flag for the prompt to clear, leaves no moment in which a press is lost. The log is written line by line, so
- * nothing recorded is lost by quitting this way. */
 static void on_interrupt(void)
 {
     if (!generating || interrupted) {
@@ -69,7 +46,6 @@ static void buf_add(text_buf *b, const char *text)
     b->n += k;
 }
 
-/* The part of `text` the screen does not have yet: all of it, unless it starts with what was streamed. */
 static const char *not_shown(text_buf *b, const char *text)
 {
     size_t k = b->n;
@@ -81,8 +57,6 @@ static const char *not_shown(text_buf *b, const char *text)
         text++;
     return text;
 }
-
-/* ---- the effects that do work ---- */
 
 static void add_sampling(yyjson_mut_doc *d, yyjson_mut_val *obj, const char *key, const model_sampling *sm)
 {
@@ -102,7 +76,6 @@ static void add_sampling(yyjson_mut_doc *d, yyjson_mut_val *obj, const char *key
     yyjson_mut_obj_add_val(d, obj, key, o);
 }
 
-/* Settings from a sampling object; `given` says which were numbers. */
 static model_sampling read_sampling(yyjson_val *o)
 {
     static const char *keys[] = { "temperature", "top_p", "top_k", "min_p", "presence_penalty" };
@@ -121,8 +94,6 @@ static model_sampling read_sampling(yyjson_val *o)
     return sm;
 }
 
-/* What the user wrote down for a model, in the file beside it with .json for .gguf: {"sampling": {...}}, and
- * optionally "sampling_thinking" for while it reasons. */
 static void local_sampling(const char *gguf_path, model_sampling *sm, model_sampling *thinking)
 {
     *sm = *thinking = (model_sampling){ 0 };
@@ -239,7 +210,6 @@ static void end_reasoning(shell *sh)
     fputs(PLAIN, stdout);
 }
 
-/* New text goes straight to the screen; while there is none (a tool call being written), a token count. */
 static void progress(void *ctx, const char *reasoning, const char *text, int tokens)
 {
     shell *sh = ctx;
@@ -291,7 +261,7 @@ static void call(shell *sh, yyjson_val *effect)
     if (sh->counting)
         fputs("\r\033[K", stderr);
     sh->counting = 0;
-    end_reasoning(sh);   /* before the line ends, so no style runs on past it */
+    end_reasoning(sh);
     markup_end(&sh->reply_marks, &REPLY_STYLE, stdout);
     if (sh->streamed_reasoning.n > 0 || sh->streamed_text.n > 0)
         printf("\n");
@@ -341,8 +311,6 @@ static void tool(shell *sh, yyjson_val *effect)
     push(&sh->q, finish(d, root));
 }
 
-/* ---- the effects that only tell ---- */
-
 static void show(shell *sh, yyjson_val *effect)
 {
     const char *event = str_of(effect, "event");
@@ -388,7 +356,6 @@ static void show(shell *sh, yyjson_val *effect)
     }
 }
 
-/* The core asked to keep a setting for later sessions. */
 static void save_setting(shell *sh, yyjson_val *effect)
 {
     const char *key = str_of(effect, "key");
@@ -403,8 +370,6 @@ static void save_setting(shell *sh, yyjson_val *effect)
         printf("%scould not save this setting in %s: it holds until you quit%s\n", NOTE, sh->settings_path, PLAIN);
 }
 
-/* Hands one message to the core and carries out what comes back: first what only tells (the record, the screen),
- * then what does work, in order. Work queues the messages it leads to. */
 static int deliver(shell *sh, helper_core *core, char *msg)
 {
     char *result = helper_core_send(core, msg);
@@ -447,7 +412,6 @@ static int deliver(shell *sh, helper_core *core, char *msg)
             save_setting(sh, e);
         else if (strcmp(kind, "clear_cache") == 0 && sh->model != NULL)
             model_clear_cache(sh->model);
-        /* cancel: nothing here runs in the background, so there is nothing left to cancel */
     }
     yyjson_doc_free(doc);
     return 1;

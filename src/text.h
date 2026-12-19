@@ -1,4 +1,3 @@
-/* Text as a pointer and a length (DESIGN.md section 4): never a bare C string, so nothing depends on a final NUL. */
 #ifndef HELPER_TEXT_H
 #define HELPER_TEXT_H
 

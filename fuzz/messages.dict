@@ -1,5 +1,3 @@
-# Words of the core's message language, for libFuzzer (-dict=fuzz/messages.dict): mutations built from them
-# get past the JSON parser into the core's own logic. Generated from src/codec.c plus a few hand-picked values.
 w0="\"adapter\""
 w1="\"append_log\""
 w2="\"args\""

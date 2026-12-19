@@ -1,5 +1,3 @@
-// Running a model through llama.cpp (see model.h). C++ because llama.cpp's chat helpers are: they render the
-// model's own chat template with the tools, and parse its reply back into text, reasoning and tool calls.
 #include "model.h"
 
 #include <sys/stat.h>
@@ -24,8 +22,6 @@ struct helper_model {
     llama_model *model = nullptr;
     llama_context *ctx = nullptr;
     common_chat_templates_ptr templates;
-    // The tokens whose results are in the context's memory. A new prompt that starts the same way reuses them
-    // (rule 10), unless the model keeps a recurrent state that cannot be rolled back.
     std::vector<llama_token> cached;
 };
 
@@ -41,8 +37,6 @@ static void quiet_log(ggml_log_level level, const char *text, void *)
         std::fputs(text, stderr);
 }
 
-// ---- the inventory ----
-
 static uint64_t gguf_number(const gguf_context *g, const std::string &key)
 {
     int64_t id = gguf_find_key(g, key.c_str());
@@ -53,7 +47,7 @@ static uint64_t gguf_number(const gguf_context *g, const std::string &key)
         return gguf_get_val_u32(g, id);
     case GGUF_TYPE_INT32:
         return gguf_get_val_i32(g, id) > 0 ? (uint64_t)gguf_get_val_i32(g, id) : 0;
-    case GGUF_TYPE_ARRAY: {   // one value per layer: the largest counts
+    case GGUF_TYPE_ARRAY: {
         gguf_type t = gguf_get_arr_type(g, id);
         if (t != GGUF_TYPE_UINT32 && t != GGUF_TYPE_INT32)
             return 0;
@@ -69,7 +63,6 @@ static uint64_t gguf_number(const gguf_context *g, const std::string &key)
     }
 }
 
-// A number from the header, whatever its type; false when the key is missing or not a number.
 static bool gguf_real(const gguf_context *g, const char *key, double *out)
 {
     int64_t id = gguf_find_key(g, key);
@@ -91,7 +84,7 @@ int model_inspect(const char *path, model_info *out)
     if (stat(path, &st) != 0)
         return 0;
     out->bytes = (uint64_t)st.st_size;
-    gguf_init_params params = { /* no_alloc */ true, /* ctx */ nullptr };
+    gguf_init_params params = {   true,   nullptr };
     gguf_context *g = gguf_init_from_file(path, params);
     if (g == nullptr)
         return 0;
@@ -136,8 +129,6 @@ int model_inspect(const char *path, model_info *out)
     return 1;
 }
 
-// ---- loading ----
-
 helper_model *model_load(const char *path, int context, char *err, size_t errlen)
 {
     helper_model *m = nullptr;
@@ -146,7 +137,7 @@ helper_model *model_load(const char *path, int context, char *err, size_t errlen
         llama_backend_init();
         m = new helper_model();
         llama_model_params mp = llama_model_default_params();
-        mp.progress_callback = [](float, void *) { return true; };   // the shell says "loading" itself
+        mp.progress_callback = [](float, void *) { return true; };
         m->model = llama_model_load_from_file(path, mp);
         if (m->model == nullptr) {
             set_err(err, errlen, "llama.cpp could not load the file");
@@ -156,7 +147,7 @@ helper_model *model_load(const char *path, int context, char *err, size_t errlen
         llama_context_params cp = llama_context_default_params();
         cp.n_ctx = (uint32_t)context;
         unsigned cores = std::thread::hardware_concurrency();
-        int threads = cores >= 4 ? (int)cores / 2 : (cores > 0 ? (int)cores : 2);   // one per physical core
+        int threads = cores >= 4 ? (int)cores / 2 : (cores > 0 ? (int)cores : 2);
         cp.n_threads = threads;
         cp.n_threads_batch = threads;
         m->ctx = llama_init_from_model(m->model, cp);
@@ -194,8 +185,6 @@ void model_free(helper_model *m)
     delete m;
 }
 
-// ---- the request ----
-
 static std::string text_of(yyjson_val *v)
 {
     return v != nullptr && yyjson_is_str(v) ? std::string(yyjson_get_str(v), yyjson_get_len(v)) : std::string();
@@ -214,7 +203,6 @@ static std::string json_of(yyjson_val *v)
     return out;
 }
 
-// The text of the parts of one type, joined.
 static std::string parts_text(yyjson_val *parts, const char *type)
 {
     std::string out;
@@ -279,11 +267,8 @@ static common_chat_templates_inputs read_request(yyjson_val *req, bool think)
     return inputs;
 }
 
-// ---- running it ----
-
 enum { RAN = 0, HALTED = 1, BROKE = -1 };
 
-// Puts tokens through the model after the ones already in its memory, a batch at a time.
 static int feed(helper_model *m, llama_batch_ext *batch, const llama_token *tokens, size_t n,
                 volatile sig_atomic_t *stop)
 {
@@ -341,7 +326,6 @@ static char *write_reply(const common_chat_msg &msg, int tokens)
     return out;
 }
 
-// The part of `now` that `shown` did not have yet; nothing when the parse changed what came before.
 static std::string added(std::string &shown, const std::string &now)
 {
     if (now.size() <= shown.size() || now.compare(0, shown.size(), shown) != 0)
@@ -368,7 +352,6 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         const llama_vocab *vocab = llama_model_get_vocab(m->model);
         common_chat_session session(m->templates.get(), vocab, read_request(yyjson_doc_get_root(doc), think != 0));
 
-        // The prompt: template text may hold special tokens, the user's words may not.
         std::vector<llama_token> tokens;
         if (llama_vocab_get_add_bos(vocab))
             tokens.push_back(llama_vocab_bos(vocab));
@@ -382,7 +365,6 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         if (max_tokens > room)
             max_tokens = room;
 
-        // Reuse the memory of the prompt's unchanged start; one token at least is run again for its prediction.
         size_t keep = 0;
         while (keep < m->cached.size() && keep < tokens.size() && m->cached[keep] == tokens[keep])
             keep++;
@@ -400,7 +382,7 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         if (fed == BROKE)
             throw std::runtime_error("llama.cpp could not process the prompt");
 
-        common_params_sampling sp;   // as the core decided, in the call_model effect
+        common_params_sampling sp;
         sp.temp = (float)sampling->temperature;
         sp.top_p = (float)sampling->top_p;
         sp.top_k = (int32_t)sampling->top_k;
@@ -411,7 +393,6 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         if (smpl == nullptr)
             throw std::runtime_error("llama.cpp could not set up sampling");
 
-        // `preview` parses the reply as it grows, for showing; `session` parses it once, whole, at the end.
         common_chat_session preview = session;
         std::string shown_reasoning, shown_text;
         common_chat_input out;

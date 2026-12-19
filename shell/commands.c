@@ -1,5 +1,3 @@
-/* The chat's commands (commands.h): which lines are commands, and what each one sends the core. The core decides
- * what they mean; here they are only recognised and passed on. */
 #include "commands.h"
 
 #include <stdio.h>
@@ -8,8 +6,6 @@
 #include "messages.h"
 #include "screen.h"
 
-/* A command: any line starting with "/" and a letter, however many words follow; it is never sent to the model, so
- * a mistyped command cannot become a message ("/forget everything"). Also the quit words. */
 int is_command(const char *line)
 {
     while (*line == ' ' || *line == '\t')
@@ -17,7 +13,6 @@ int is_command(const char *line)
     return line[0] == '/' && ((line[1] >= 'a' && line[1] <= 'z') || (line[1] >= 'A' && line[1] <= 'Z'));
 }
 
-/* The words on a command line, the command included. */
 static int words_in(const char *line)
 {
     int n = 0;
@@ -33,7 +28,6 @@ static int words_in(const char *line)
     return n;
 }
 
-/* The command's argument: its second word, NUL-ended in place; "" for none. */
 static char *argument(char *line)
 {
     while (*line == ' ' || *line == '\t')
@@ -49,7 +43,6 @@ static char *argument(char *line)
     return line;
 }
 
-/* Whether a command line names `word`, with or without an argument. */
 static int names(const char *line, const char *word)
 {
     while (*line == ' ' || *line == '\t')
@@ -89,7 +82,6 @@ int is_quit(const char *line)
     return 0;
 }
 
-/* "/memory" and "/tools" with what the user typed after them, if anything, for the core to judge and to answer. */
 static int setting_command(shell *sh, helper_core *core, char *line, const char *kind, const char *field)
 {
     const char *arg = argument(line);
@@ -100,8 +92,6 @@ static int setting_command(shell *sh, helper_core *core, char *line, const char 
     return push(&sh->q, finish(d, root)) && drain(sh, core);
 }
 
-/* "/new": the conversation ends (the core forgets it, and has the model's cache emptied), and the screen and its
- * scrollback are wiped, so it starts from nothing. */
 static int new_command(shell *sh, helper_core *core)
 {
     yyjson_mut_val *root;
@@ -113,7 +103,6 @@ static int new_command(shell *sh, helper_core *core)
     return ok;
 }
 
-/* "/forget" and "/remember": for the conversation, which is the run "main". */
 static int run_command(shell *sh, helper_core *core, const char *kind)
 {
     yyjson_mut_val *root;

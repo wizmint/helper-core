@@ -1,17 +1,8 @@
 #!/bin/sh
-# The core may not reach the outside world (DESIGN.md section 9). This reads the symbols the compiled objects need
-# from elsewhere and fails on any that could:
-#
-#   the pure core (arena, plan, registry, compact, update) may use only memory copying and the compiler's own stack checks: no I/O, no
-#   clock, no threads, no randomness and no malloc (its memory comes from whoever made the arena);
-#   the boundary (codec, abi and the vendored yyjson) may allocate memory, and nothing else from outside.
-#
-# Usage: tools/check_symbols.sh BUILD_DIR
 set -eu
 build=${1:-build}
 NM=${NM:-nm}
 
-# The names a set of objects needs (U) or defines, without the leading underscores some platforms add.
 needed() { "$NM" -P "$@" | awk 'NF >= 2 && $2 == "U" { print $1 }' | sed -e 's/^__imp_//' -e 's/^_*//' | sort -u; }
 defined() { "$NM" -P "$@" | awk 'NF >= 2 && $2 != "U" && $2 != "u" && $2 != "w" && $2 != "v" { print $1 }' | sed 's/^_*//' | sort -u; }
 

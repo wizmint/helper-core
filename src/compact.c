@@ -1,10 +1,3 @@
-/* Giving memory back (compact.h).
- *
- * A state points into the keep arena, which only grows: every message adds to it, and nothing in it is freed, so
- * older states stay valid (types.h). Over a long session most of it is dead: turns the context no longer sends,
- * replaced inventories and registries, copied failure lists. Compacting copies what the newest state uses into a
- * new arena, and the caller then frees the old one. The copy is the same state, so the same messages give the same
- * effects after it as before; the tests run every session compacting after each message to check exactly that. */
 #include "compact.h"
 
 typedef struct {
@@ -68,11 +61,10 @@ static model_identity copy_identity(copier *c, model_identity id)
     return (model_identity){ text(c, id.basename), text(c, id.size_label), text(c, id.finetune) };
 }
 
-/* The turns from `first` to `last`, newest first, linked as before; the copy of `first` starts the list. */
 static void copy_turns(copier *c, const run *in, run *out)
 {
     out->first = out->last = NULL;
-    out->forgotten = NULL;   /* a mark older than what is kept hides nothing any more */
+    out->forgotten = NULL;
     turn *newer = NULL;
     for (const turn *t = in->last; t != NULL; t = t->prev) {
         turn *nt = alloc(c, 1, sizeof *nt);

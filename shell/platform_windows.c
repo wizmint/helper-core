@@ -1,4 +1,3 @@
-/* platform.h for Windows (MSVC or MinGW). */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -12,15 +11,12 @@
 
 void platform_setup(void)
 {
-    /* The shell prints UTF-8 ("›", "…") and the terminal's escape codes: the console must expect both. Windows 10
-     * and later understand the escape codes once asked; on older ones they show as text (NO_COLOR avoids that). */
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD mode;
     if (out != INVALID_HANDLE_VALUE && GetConsoleMode(out, &mode))
         SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-    /* "\n" as it is, not "\r\n": the same bytes as everywhere else, for logs and the tests */
     _setmode(_fileno(stdout), _O_BINARY);
 }
 
@@ -64,7 +60,6 @@ void platform_drop_typed_ahead(void)
 
 static void (*interrupt_handler)(void);
 
-/* Windows runs this on a thread of its own for Ctrl-C. Returning TRUE keeps the program running. */
 static BOOL WINAPI on_control(DWORD type)
 {
     if (type != CTRL_C_EVENT)
@@ -93,7 +88,7 @@ _Noreturn void platform_quit_now(int status)
 struct platform_dir {
     HANDLE find;
     WIN32_FIND_DATAA data;
-    bool first;   /* data holds a name not returned yet */
+    bool first;
 };
 
 platform_dir *platform_dir_open(const char *path)

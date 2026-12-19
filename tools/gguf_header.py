@@ -1,19 +1,13 @@
-"""Reads the metadata of a GGUF file's header: the key-value pairs before the tensor data. Standard library only.
-
-    python3 tools/gguf_header.py MODEL.gguf [PREFIX]    print the keys (those starting with PREFIX), arrays shortened
-"""
 from __future__ import annotations
 
 import struct
 import sys
 
-# GGUF value types: https://github.com/ggml-org/ggml/blob/master/docs/gguf.md
 SCALARS = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<?", 10: "<Q", 11: "<q", 12: "<d"}
 STRING, ARRAY = 8, 9
 
-
 class Truncated(ValueError):
-    """The bytes end before the header does: read more of the file."""
+    pass
 
 
 class Reader:
@@ -43,7 +37,7 @@ class Reader:
             return self.string()
         if kind == ARRAY:
             inner, n = self.take("<I"), self.take("<Q")
-            if not keep_arrays and inner in SCALARS:   # skip long arrays (the tokenizer) without unpacking them
+            if not keep_arrays and inner in SCALARS:
                 self.at += n * struct.calcsize(SCALARS[inner])
                 if self.at > len(self.data):
                     raise Truncated("the GGUF header is truncated")
@@ -51,9 +45,7 @@ class Reader:
             return [self.value(inner, keep_arrays) for _ in range(n)]
         raise ValueError(f"unknown GGUF value type {kind}")
 
-
 def metadata(data: bytes, keep_arrays: bool = False) -> dict:
-    """The header's keys and values from the first bytes of a GGUF file; Truncated if they are not enough."""
     r = Reader(data)
     if data[:4] != b"GGUF":
         raise ValueError("not a GGUF file")
@@ -61,14 +53,13 @@ def metadata(data: bytes, keep_arrays: bool = False) -> dict:
     version = r.take("<I")
     if version < 2:
         raise ValueError(f"GGUF version {version} is too old")
-    r.take("<Q")                      # tensor count
+    r.take("<Q")
     count = r.take("<Q")
     out = {}
     for _ in range(count):
         key = r.string()
         out[key] = r.value(r.take("<I"), keep_arrays or not key.startswith("tokenizer."))
     return out
-
 
 if __name__ == "__main__":
     with open(sys.argv[1], "rb") as f:

@@ -1,4 +1,3 @@
-/* The terminal shell's built-in tools: the clock and a calculator. */
 #include "tools.h"
 
 #include <ctype.h>
@@ -22,8 +21,6 @@ static int clock_tool(char *out, size_t outlen)
     strftime(out, outlen, "%A %Y-%m-%d %H:%M (local time, UTC%z)", &local);
     return 1;
 }
-
-/* ---- the calculator: + - * / % ^, parentheses and decimals, read by recursive descent ---- */
 
 typedef struct {
     const char *at;
@@ -87,7 +84,7 @@ static double power(calc *c)
     skip_space(c);
     if (*c->at == '^' || (c->at[0] == '*' && c->at[1] == '*')) {
         c->at += *c->at == '^' ? 1 : 2;
-        return pow(base, power(c));   /* right to left: 2^3^2 is 2^9 */
+        return pow(base, power(c));
     }
     return base;
 }

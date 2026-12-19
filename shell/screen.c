@@ -1,4 +1,3 @@
-/* The terminal chat's screen (screen.h): its colors and styles, and the few drawings that are more than printing. */
 #include "screen.h"
 
 #include <stdio.h>
@@ -7,21 +6,16 @@
 
 #include "platform.h"
 
-/* Markdown (markup.h): in a reply, bold and headings are also white; in reasoning everything keeps its grey, and
- * the shell resets the color after each piece. Code is on a dark grey background in both. Without colors, the text
- * as the model wrote it. */
 markup_style REPLY_STYLE = { .bold = "" }, REASONING_STYLE = { .bold = "" };
 #define RULE "────────────────────────────────────────"
 
-/* The colors, as terminal escapes; all "" without color (use_colors). 256-color codes: 75 is a light sky blue, 242 a
- * dark grey that still reads on a black background. */
 const char *YOU = "", *COMMAND = "", *REASONING = "", *NOTE = "", *BOLD = "", *PLAIN = "";
-volatile sig_atomic_t colored;   /* colors are on: the terminal may be in one, put it back before quitting */
-static int clearable;   /* the output is a terminal (or the tests say to act as if), so it can be cleared */
+volatile sig_atomic_t colored;
+static int clearable;
 
 void use_colors(void)
 {
-    const char *no = getenv("NO_COLOR"), *force = getenv("CLICOLOR_FORCE");   /* force: for the shell's tests */
+    const char *no = getenv("NO_COLOR"), *force = getenv("CLICOLOR_FORCE");
     int forced = force != NULL && *force != '\0' && strcmp(force, "0") != 0;
     clearable = platform_stdout_is_terminal() || forced;
     if (!clearable || (no != NULL && *no != '\0'))
@@ -48,19 +42,15 @@ void use_colors(void)
     colored = 1;
 }
 
-/* Shows the line just typed again in the command color, over the blue it was typed in. */
 void repaint_command(const char *line)
 {
     if (*COMMAND == '\0' || !platform_stdin_is_terminal())
         return;
     size_t cols = (size_t)platform_columns();
-    size_t rows = (2 + strlen(line) + cols - 1) / cols;   /* the prompt is 2 columns wide */
+    size_t rows = (2 + strlen(line) + cols - 1) / cols;
     printf("\033[%zuA\r\033[J%s›%s %s%s%s\n", rows ? rows : 1, BOLD, PLAIN, COMMAND, line, PLAIN);
 }
 
-/* One /help entry: the command, then what it does, wrapped to the terminal's width and kept in its own column, so
- * every line of a description starts under the first. In the description, `/memory 0` marks a command: shown in
- * the command color, never broken across lines. */
 void help_entry(const char *name, const char *text)
 {
     enum { NAME_WIDTH = 15, LEAST = 24 };
@@ -68,7 +58,7 @@ void help_entry(const char *name, const char *text)
     int indent = NAME_WIDTH;
     printf("%s%s%s", COMMAND, name, PLAIN);
     int used = (int)strlen(name);
-    if (width < LEAST) {   /* too narrow for two columns: the description goes under the name, indented a little */
+    if (width < LEAST) {
         indent = 4;
         width = cols - indent - 1 > LEAST ? cols - indent - 1 : LEAST;
         printf("\n%*s", indent, "");
@@ -84,7 +74,6 @@ void help_entry(const char *name, const char *text)
             p++;
         if (*p == '\0')
             break;
-        /* a word, or a `marked` span with its spaces, as one piece; its length on screen leaves out the marks */
         const char *start = p;
         int length = 0;
         if (*p == '`') {
@@ -92,7 +81,7 @@ void help_entry(const char *name, const char *text)
                 length++;
             if (*p == '`')
                 p++;
-            while (*p && *p != ' ') {   /* punctuation right after the span */
+            while (*p && *p != ' ') {
                 p++;
                 length++;
             }

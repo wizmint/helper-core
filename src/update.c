@@ -1,4 +1,3 @@
-/* The helper loop (DESIGN.md section 7). Every decision the core makes is in this file and plan.c. */
 #include "update.h"
 
 #include "registry.h"
@@ -9,12 +8,10 @@ typedef struct {
     core_state *s;
     core_memory mem;
     effects *fx;
-    bool failed;      /* out of memory, or more effects than fit: the step is thrown away */
-    effect sink;      /* where an effect goes when there is no room, so callers need no checks */
+    bool failed;
+    effect sink;
     turn sink_turn;
 } step;
-
-/* ---- small helpers ---- */
 
 static effect *emit(step *st, effect_kind kind, str run)
 {
@@ -77,7 +74,6 @@ static str concat(step *st, str a, str b)
     return (str){ p, a.n + b.n };
 }
 
-/* Text for an effect only (shown or logged once): it lives in the scratch arena, not in the state. */
 static str said(step *st, str a, str b)
 {
     char *p = a.n <= SIZE_MAX - b.n ? arena_alloc(st->mem.scratch, a.n + b.n) : NULL;
@@ -137,7 +133,6 @@ static parts keep_parts(step *st, parts p)
     return (parts){ at, p.n };
 }
 
-/* Calls the model sent without an id get one, so every tool result can name the call it answers. */
 static tool_calls keep_calls(step *st, tool_calls c)
 {
     if (c.n == 0)
@@ -176,7 +171,6 @@ static run *find_run(core_state *s, str id)
     return NULL;
 }
 
-/* The tools a call offers the model: the run's, or none when the user turned them off. */
 static size_t offered(const core_state *s, const run *r)
 {
     return s->tools_off ? 0 : r->ntools;
@@ -190,9 +184,6 @@ static bool tool_known(const core_state *s, const run *r, str name)
     return false;
 }
 
-/* ---- context (rules 5 and 10) ---- */
-
-/* Until the shell has counted a turn, it is budgeted at four bytes a token, and an image or file at 512 tokens. */
 static long estimate(parts p)
 {
     size_t bytes = 0;
@@ -219,17 +210,12 @@ static long tools_tokens(const core_state *s, const run *r)
     return (long)(bytes / 4);
 }
 
-/* The room for the turns: the context, less the reply, the system prompt and the tools. */
 static long turns_budget(const step *st, const run *r)
 {
     const profile *p = &st->s->profile;
     return st->s->plan.context - p->max_reply_tokens - (long)(p->system.n / 4) - tools_tokens(st->s, r);
 }
 
-/* The oldest turn the user lets the model see: nothing the user asked it to forget, and no more than the
- * `memory` setting's past exchanges (an exchange starts with a user turn) besides the newest. It is always a user
- * turn, so no tool result loses its call. The turns before it are kept: /remember or a larger setting brings them
- * back. */
 static const turn *view_start(const core_state *s, const run *r)
 {
     long limit = s->memory < 0 ? -1 : s->memory + 1, users = 0;
@@ -248,11 +234,6 @@ static const turn *view_start(const core_state *s, const run *r)
     return oldest_user != NULL ? oldest_user : start;
 }
 
-/* The turns sent are those from view_start; when they no longer fit, the oldest go in one large step, down to half
- * the room, and the cut lands on the start of a user turn so no tool result loses its call. Turns cut for room are
- * gone for good (r->first moves). The system prompt and the tools are never touched, so the start of the context
- * stays the same for the model's cache. The newest user turn always stays. Returns the tokens the turns sent take,
- * and where they start in *from. */
 static long fit_context(step *st, run *r, const turn **from)
 {
     long budget = turns_budget(st, r);
@@ -297,9 +278,6 @@ static long fit_context(step *st, run *r, const turn **from)
     return total;
 }
 
-/* ---- the turn ---- */
-
-/* The settings one layer gives, laid over the layer below (types.h, sampling). */
 static sampling layer(sampling below, sampling above)
 {
     if (above.given & SAMPLE_TEMPERATURE)
@@ -318,9 +296,6 @@ static sampling layer(sampling below, sampling above)
 
 static void end_turn(step *st, run *r, str error);
 
-/* What is sent can be too long even after the oldest turns go: the newest question, or the results of tools,
- * alone. Then it is not sent, rather than failing in the model: the turn ends, saying so, and the history gets an
- * answer (as after Stop) so the next question is not taken as following on from it. */
 static void call_model(step *st, run *r)
 {
     const profile *p = &st->s->profile;
@@ -363,7 +338,6 @@ static void end_turn(step *st, run *r, str error)
     show(st, r->id, SHOW_DONE, (str){ NULL, 0 });
 }
 
-/* Every call in an assistant turn gets a result, even one never run, so the history stays whole for the model. */
 static void answer_all(step *st, run *r, tool_calls calls, str why)
 {
     for (size_t i = 0; i < calls.n; i++) {
@@ -373,7 +347,6 @@ static void answer_all(step *st, run *r, tool_calls calls, str why)
     }
 }
 
-/* The results go into the history in the order of the calls, however they finished. */
 static void finish_tools(step *st, run *r)
 {
     for (size_t i = 0; i < r->ncalls; i++) {
@@ -385,7 +358,6 @@ static void finish_tools(step *st, run *r)
     call_model(st, r);
 }
 
-/* A hash (64-bit FNV-1a) of a reply's calls, names and arguments, to see the model make the same calls again. */
 static uint64_t hash_text(uint64_t h, str s, unsigned char end)
 {
     for (size_t i = 0; i < s.n; i++)
@@ -470,7 +442,7 @@ static void on_model_replied(step *st, const message *m)
     const profile *p = &st->s->profile;
     run *r = find_run(st->s, m->run);
     if (r == NULL || r->phase != RUN_WAITING_MODEL || m->re != r->model_effect)
-        return;   /* a reply nobody is waiting for any more */
+        return;
     turn *t = add_turn(st, r, TURN_ASSISTANT);
     t->content = keep_parts(st, m->content);
     t->calls = keep_calls(st, m->calls);
@@ -518,7 +490,7 @@ static void on_tool_finished(step *st, const message *m)
         if (r->calls[i].stage == CALL_RUNNING && r->calls[i].effect == m->re)
             pc = &r->calls[i];
     if (pc == NULL)
-        return;   /* a result nobody is waiting for any more */
+        return;
     pc->stage = m->ok ? CALL_DONE : CALL_FAILED;
     pc->result = m->content.n ? keep_parts(st, m->content) : one_text(st, STR("(no output)"));
     effect *e = emit(st, EFFECT_SHOW, r->id);
@@ -531,14 +503,10 @@ static void on_tool_finished(step *st, const message *m)
     finish_tools(st, r);
 }
 
-/* Stop cancels whatever the run is waiting for. Calls that were running get a result saying so; calls that had
- * finished keep theirs. */
 static void stop_run(step *st, run *r)
 {
     effect *e = emit(st, EFFECT_CANCEL, r->id);
     if (r->phase == RUN_WAITING_MODEL) {
-        /* The stopped request gets an answer, written by the core (no model named), so the next request does not
-         * end with two user turns and the model does not take up the stopped one again. */
         e->cancel[e->ncancel++] = r->model_effect;
         add_turn(st, r, TURN_ASSISTANT)->content = one_text(st, STR("(the user stopped this reply)"));
     } else {
@@ -569,8 +537,6 @@ static void on_stop(step *st, const message *m)
         stop_run(st, r);
 }
 
-/* ---- what the model remembers (rule 10) ---- */
-
 static void note(step *st, str run, str text)
 {
     show(st, run, SHOW_NOTE, text);
@@ -578,7 +544,6 @@ static void note(step *st, str run, str text)
 
 enum { MEMORY_MAX = 100000, MEMORY_WRONG = -2 };
 
-/* The memory setting as text: "auto" is -1, a count from 0 to MEMORY_MAX is itself, anything else is wrong. */
 static long memory_of(str s)
 {
     if (str_eq(s, STR("auto")))
@@ -591,7 +556,6 @@ static long memory_of(str s)
     return s.n > 0 ? n : MEMORY_WRONG;
 }
 
-/* What the setting means, said to the user: `now` for a change, without it for the setting as it is. */
 static str memory_said(step *st, long memory, bool now)
 {
     char buf[21];
@@ -606,8 +570,6 @@ static str memory_said(step *st, long memory, bool now)
                 STR(" exchanges"));
 }
 
-/* How many past exchanges go with each new message, for every run: a setting the user changes, which the shell is
- * told to keep for later sessions. Without a value, it says what the setting is. */
 static void on_memory(step *st, const message *m)
 {
     if (m->setting.p == NULL) {
@@ -629,9 +591,6 @@ static void on_memory(step *st, const message *m)
         e->value_text = STR("auto");
 }
 
-/* ---- the tools the model is offered ---- */
-
-/* The tools, one to a line, and whether they are on. */
 static str tools_said(step *st, bool now)
 {
     const profile *p = &st->s->profile;
@@ -656,7 +615,6 @@ static bool tools_of(str s, bool *off)
     return false;
 }
 
-/* "on" or "off" for every run from its next call, kept for later sessions; without a value, the list. */
 static void on_tools(step *st, const message *m)
 {
     if (m->setting.p == NULL) {
@@ -675,8 +633,6 @@ static void on_tools(step *st, const message *m)
     e->value_text = off ? STR("off") : STR("on");
 }
 
-/* The settings kept from an earlier session, at the start: taken as they are, nothing to save. A wrong one is
- * said and left at its default. */
 static void settings_tools(step *st, str saved)
 {
     bool off;
@@ -715,7 +671,6 @@ static void on_settings(step *st, const message *m)
         note(st, (str){ NULL, 0 }, memory_said(st, memory, false));
 }
 
-/* The model forgets the conversation so far; a turn being answered keeps its question. */
 static void on_forget(step *st, const message *m)
 {
     run *r = find_run(st->s, m->run);
@@ -749,8 +704,6 @@ static void on_remember(step *st, const message *m)
     note(st, r->id, STR("the model remembers the conversation again, as much of it as fits"));
 }
 
-/* A run that is over: stopped first if it is busy, then forgotten, history and all, which frees its place. The
- * model's cache of it goes too, so nothing of it is left anywhere (one slot for now: section 10). */
 static void on_end_run(step *st, const message *m)
 {
     core_state *s = st->s;
@@ -767,10 +720,6 @@ static void on_end_run(step *st, const message *m)
         emit(st, EFFECT_CLEAR_CACHE, m->run)->slot = 0;
 }
 
-/* ---- the model (rule 12, section 10) ---- */
-
-/* The loaded model's sampling, for turns without and with reasoning, worked out once when it loads (or when a new
- * registry comes): the layers below the moment's are fixed until then (types.h, sampling). */
 static void settle_sampling(core_state *s)
 {
     const sampling defaults = { SAMPLE_ALL, 0.8, 0.95, 40, 0.05, 0.0 };
@@ -853,7 +802,6 @@ static void on_inventory(step *st, const message *m)
     plan_and_load(st);
 }
 
-/* The app's model registry, which the shell sends once; a later one replaces it. */
 static void on_registry(step *st, const message *m)
 {
     core_state *s = st->s;
@@ -883,16 +831,12 @@ static void on_model_loaded(step *st, const message *m)
     show(st, (str){ NULL, 0 }, SHOW_READY, s->plan.name);
 }
 
-/* A model that will not load is skipped, and the plan tries the next best one. A call that fails ends its turn:
- * the history keeps the user's words, so they can try again. */
 static void on_model_failed(step *st, const message *m)
 {
     core_state *s = st->s;
     if (m->run.n) {
         run *r = find_run(s, m->run);
         if (r != NULL && r->phase == RUN_WAITING_MODEL && m->re == r->model_effect) {
-            /* As after Stop: the question gets an answer in the history, or the next call would carry two
-             * questions in a row and the model would answer the old one too. */
             add_turn(st, r, TURN_ASSISTANT)->content = one_text(st, STR("(this reply failed)"));
             end_turn(st, r, said(st, STR("the model failed: "), m->reason));
         }
@@ -911,8 +855,6 @@ static void on_model_failed(step *st, const message *m)
     show(st, (str){ NULL, 0 }, SHOW_ERROR, said(st, why, m->reason));
     plan_and_load(st);
 }
-
-/* ---- the core ---- */
 
 void core_init(core_state *state, const profile *p)
 {
@@ -944,7 +886,7 @@ bool core_update(const core_state *state, const message *m, core_memory mem, cor
     case MSG_REMEMBER:      on_remember(&st, m); break;
     case MSG_SETTINGS:      on_settings(&st, m); break;
     case MSG_TOOLS:         on_tools(&st, m); break;
-    case MSG_FEEDBACK:      break;   /* kept in the log (rule 7); nothing to decide yet */
+    case MSG_FEEDBACK:      break;
     }
     return !st.failed;
 }

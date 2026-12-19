@@ -1,4 +1,3 @@
-/* Messages to the core and effects from it, as JSON (messages.h). */
 #include "messages.h"
 
 #include <stdlib.h>
@@ -44,7 +43,6 @@ char *pop(queue *q)
     return q->items[q->head++];
 }
 
-/* A message: {"v":1,"kind":kind,"now":...} for the caller to fill in, then finish() writes and frees it. */
 yyjson_mut_doc *message(const char *kind, yyjson_mut_val **root)
 {
     yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);

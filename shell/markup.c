@@ -1,30 +1,3 @@
-/* Markdown in the terminal (markup.h). Where this and Markdown could differ, it does what Markdown does.
- *
- * Lines, by how they start (after up to a few spaces of indent, which is kept):
- *
- *   # Heading      one to six #s and a space: the marks are hidden, the line is styled by its level
- *   - item         -, * or + and a space: a bullet; nested lists keep their indent
- *   1. item        digits, then . or ) and a space: the number is kept, faint
- *   > quote        a bar instead of the >; the rest of the line can be a list or a heading too
- *   ---            three or more of -, * or _ (spaces allowed) and nothing else: a rule
- *   ```lang        three or more ` or ~: a code block until a fence as long; its lines are shown as they are,
- *                  on the code background, and the fences are hidden except for the language, shown faint
- *
- * Within a line:
- *
- *   **bold** __bold__   *italic* _italic_   ***both***   ~~strike~~   `code` (a run of backticks, closed by a run
- *   as long; nothing inside is a mark)   \* (a backslash shows the punctuation after it as it is)
- *
- * A single * or _ opens when the next character is not a space and the one before is not a letter or digit, and
- * closes when the one before is not a space and the next is not a letter or digit; a pair of them, or of ~, needs
- * only no space inside. Otherwise a mark is just a character: "2 * 3", "2 ** 3", "snake_case", "~5" stay as they
- * are. Bytes above 127 (letters of other scripts, in UTF-8) count as letters.
- *
- * Not understood, so shown as typed: links, images, tables, HTML, headings underlined with === or ---.
- *
- * A model streams in pieces that can split a mark ("*" then "*bold") or the start of a line ("#" then "# Title"),
- * so marks are held until the character after them arrives, and the start of each line until it says what the line
- * is. */
 #include "markup.h"
 
 #include <string.h>
@@ -44,7 +17,6 @@ static bool is_punct(char c)
     return (c >= '!' && c <= '/') || (c >= ':' && c <= '@') || (c >= '[' && c <= '`') || (c >= '{' && c <= '~');
 }
 
-/* Characters that can make up the start of a line that means something. */
 static bool is_lead(char c)
 {
     return c == ' ' || c == '\t' || c == '#' || c == '>' || c == '-' || c == '*' || c == '+' || c == '_' || c == '`'
@@ -63,8 +35,6 @@ static void literal(markup *m, char c, int n, FILE *out)
         put(m, c, out);
 }
 
-/* ---- within a line ---- */
-
 static bool bold_on(const markup *m)
 {
     return m->strong_star || m->strong_under;
@@ -75,7 +45,6 @@ static bool italic_on(const markup *m)
     return m->emph_star || m->emph_under;
 }
 
-/* Prints what changed between the styles before (`was_bold`, `was_italic`, `was_strike`) and now. */
 static void restyle(const markup *m, bool was_bold, bool was_italic, bool was_strike, const markup_style *s,
                     FILE *out)
 {
@@ -86,10 +55,9 @@ static void restyle(const markup *m, bool was_bold, bool was_italic, bool was_st
     if (was_strike != m->strike)
         fputs(m->strike ? s->strike : s->unstrike, out);
     if (m->heading > 0 && (was_bold != bold_on(m) || was_strike != m->strike))
-        fputs(s->heading[m->heading > 3 ? 2 : m->heading - 1], out);   /* turning bold off ends the heading's */
+        fputs(s->heading[m->heading > 3 ? 2 : m->heading - 1], out);
 }
 
-/* Whether a mark opens or closes `on` here. `single`: the stricter rule for one * or _. */
 static bool flank(const markup *m, bool on, char next, bool single)
 {
     if (!on)
@@ -97,7 +65,6 @@ static bool flank(const markup *m, bool on, char next, bool single)
     return !is_space(m->prev) && (!single || !is_word(next));
 }
 
-/* Decides what the held marks were, now that the character after them (`next`, 0 at the end) is known. */
 static void resolve(markup *m, char next, const markup_style *s, FILE *out)
 {
     char c = m->held;
@@ -164,7 +131,6 @@ static void inline_char(markup *m, char c, const markup_style *s, FILE *out)
     put(m, c, out);
 }
 
-/* What is held at the end of a line or of the stream: shown as it is, or as the marks it turns out to be. */
 static void settle(markup *m, const markup_style *s, FILE *out)
 {
     if (m->held != 0)
@@ -175,8 +141,6 @@ static void settle(markup *m, const markup_style *s, FILE *out)
     }
 }
 
-/* ---- lines ---- */
-
 static int indent_of(const char *l, int n)
 {
     int i = 0;
@@ -185,7 +149,6 @@ static int indent_of(const char *l, int n)
     return i;
 }
 
-/* A rule: three or more of the same -, * or _, with spaces between, and nothing else. */
 static bool is_rule(const char *l, int n)
 {
     int i = indent_of(l, n), marks = 0;
@@ -201,7 +164,6 @@ static bool is_rule(const char *l, int n)
     return marks >= 3;
 }
 
-/* A fence as long as the one that opened the block, or longer, and nothing after it. */
 static bool is_closing_fence(const markup *m, const char *l, int n)
 {
     int i = indent_of(l, n), run = 0;
@@ -212,7 +174,6 @@ static bool is_closing_fence(const markup *m, const char *l, int n)
     return run >= m->fence_len && indent_of(l + i, n - i) == n - i;
 }
 
-/* Decides what the held start of a line is and prints it; what is left of it is the line's first text. */
 static void start_line(markup *m, const markup_style *s, FILE *out)
 {
     const char *l = m->lead;
@@ -232,7 +193,7 @@ static void start_line(markup *m, const markup_style *s, FILE *out)
             m->block = true;
             m->fence_line = true;
             m->fence_info = 0;
-            return;   /* the rest of the held start is spaces before the language */
+            return;
         }
         int hashes = 0;
         while (at + hashes < n && l[at + hashes] == '#')
@@ -256,7 +217,7 @@ static void start_line(markup *m, const markup_style *s, FILE *out)
             i = at + 1;
             if (i < n && l[i] == ' ')
                 i++;
-            continue;   /* a quote can hold a list or a heading */
+            continue;
         }
         if (at + 1 < n && (l[at] == '-' || l[at] == '*' || l[at] == '+') && l[at + 1] == ' ') {
             literal(m, ' ', indent, out);
@@ -294,7 +255,6 @@ static void start_block_line(markup *m, const markup_style *s, FILE *out)
     m->nlead = 0;
 }
 
-/* The end of a line (`newline`) or of the stream. */
 static void end_line(markup *m, bool newline, const markup_style *s, FILE *out)
 {
     bool show_newline = newline;
@@ -302,7 +262,7 @@ static void end_line(markup *m, bool newline, const markup_style *s, FILE *out)
         if (m->fence_info > 0)
             fputs(s->unfaint, out);
         else
-            show_newline = false;   /* a fence with no language takes no line */
+            show_newline = false;
     } else if (m->block_line) {
         fputc(' ', out);
         fputs(s->uncode, out);
@@ -327,13 +287,12 @@ static void end_line(markup *m, bool newline, const markup_style *s, FILE *out)
     m->prev = '\n';
 }
 
-/* A whole line was held, as lines of only marks are: what it is. */
 static void held_line(markup *m, bool newline, const markup_style *s, FILE *out)
 {
     if (m->block) {
         if (is_closing_fence(m, m->lead, m->nlead)) {
             m->block = false;
-            m->nlead = 0;   /* the fence takes no line */
+            m->nlead = 0;
             return;
         }
         start_block_line(m, s, out);
@@ -381,7 +340,6 @@ void markup_print(markup *m, const char *text, const markup_style *s, FILE *out)
                 continue;
             }
             if (m->block) {
-                /* hold only what could still be the closing fence */
                 bool fence_so_far = m->nlead < MARKUP_LEAD_MAX - 1
                                  && (c == m->fence_char || ((c == ' ' || c == '\t') && m->nlead < 3));
                 for (int i = 0; fence_so_far && i < m->nlead; i++)

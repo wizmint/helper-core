@@ -1,21 +1,3 @@
-/* A scripted stand-in for the model (model.h), so the terminal shell's chat mode can be tested in milliseconds,
- * without llama.cpp or a model: `make shell-test` links the same chat_mode.c, tools.c and cli.c against this file.
- *
- * A fake model file is a .gguf file holding JSON instead of a model:
- *
- *   {"kind": "chat", "bytes": 1000000, "ctx_max": 32768,
- *    "identity": {"basename": "...", "size_label": "...", "finetune": "..."},
- *    "sampling": {"temperature": 0.6},                  what the header would recommend
- *    "load_error": "...",                               model_load fails with this
- *    "replies": [ ... ]}                                one per model_generate call, in order
- *
- * A reply: {"reasoning": ["piece", ...], "text": ["piece", ...], "tool_calls": [{"name": "...", "args": "{...}"}],
- * "error": "..." (the call fails), "interrupt_after": N (Ctrl-C after N pieces, as a user pressing it), "interrupts":
- * 2 (press it twice there: the shell quits)}. Pieces are
- * shown through the progress callback one by one, as a real model streams them.
- *
- * Each call prints a line starting with "[fake]" with what the shell asked for: the turns and tools in the request,
- * think, and the sampling. Real files (starting with "GGUF") are not fake models: model_inspect says no. */
 #include "model.h"
 
 #include <stdio.h>
@@ -26,7 +8,7 @@
 
 struct helper_model {
     yyjson_doc *doc;
-    size_t next;   /* the next reply */
+    size_t next;
 };
 
 static yyjson_doc *read_fake(const char *path)
@@ -72,7 +54,6 @@ int model_inspect(const char *path, model_info *out)
     out->bytes = yyjson_get_uint(yyjson_obj_get(root, "bytes"));
     out->ctx_max = (long)yyjson_get_int(yyjson_obj_get(root, "ctx_max"));
     const char *kind = yyjson_get_str(yyjson_obj_get(root, "kind"));
-    /* model_info keeps a pointer: the kinds it can be are fixed strings */
     out->kind = kind == NULL || strcmp(kind, "chat") == 0 ? "chat" : strcmp(kind, "embedding") == 0 ? "embedding"
                                                                                                     : "projector";
     yyjson_val *id = yyjson_obj_get(root, "identity");
@@ -126,7 +107,6 @@ void model_clear_cache(helper_model *m)
     printf("[fake] cache cleared\n");
 }
 
-/* Shows the pieces under `key` one by one; 0 when the user stopped the reply on the way. */
 static int stream(yyjson_val *reply, const char *key, int reasoning, size_t *shown, size_t interrupt_after,
                   int presses, volatile sig_atomic_t *stop, generate_progress progress, void *ctx, int *tokens)
 {
@@ -140,7 +120,7 @@ static int stream(yyjson_val *reply, const char *key, int reasoning, size_t *sho
         if (++*shown == interrupt_after) {
             fflush(stdout);
             for (int press = 0; press < presses; press++)
-                raise(SIGINT);   /* through the shell's own handler, as a key press would */
+                raise(SIGINT);
         }
     }
     return !*stop;

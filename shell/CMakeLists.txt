@@ -1,5 +1,3 @@
-# The terminal shell with its chat mode: the core, the shell and llama.cpp (vendor/llama.cpp) in one program.
-# `make chat` runs this; the core and its tests need only make (see the Makefile).
 cmake_minimum_required(VERSION 3.16)
 project(helper C CXX)
 
@@ -9,7 +7,6 @@ if (NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# llama.cpp as a library only: no tools, servers, downloads or subprocesses.
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
 foreach (part TESTS TOOLS EXAMPLES SERVER APP UI)
@@ -17,7 +14,6 @@ foreach (part TESTS TOOLS EXAMPLES SERVER APP UI)
 endforeach()
 set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 set(LLAMA_SUBPROCESS OFF CACHE BOOL "" FORCE)
-# Intel Macs have no Metal worth using for this; the CPU with Accelerate is faster and steadier.
 if (APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64")
     set(GGML_METAL OFF CACHE BOOL "")
 endif()
@@ -33,7 +29,6 @@ add_library(helpercore STATIC
 target_include_directories(helpercore PUBLIC ${ROOT}/include ${ROOT}/vendor/yyjson PRIVATE ${ROOT}/src)
 target_compile_definitions(helpercore PUBLIC ${YYJSON_FLAGS})
 
-# What differs between operating systems, behind shell/platform.h.
 if(WIN32)
     set(PLATFORM_SRC ${ROOT}/shell/platform_windows.c)
 else()
@@ -44,4 +39,4 @@ add_executable(helper ${ROOT}/shell/cli.c ${ROOT}/shell/chat_mode.c ${ROOT}/shel
                ${PLATFORM_SRC} ${ROOT}/shell/model.cpp)
 target_compile_definitions(helper PRIVATE HELPER_CHAT)
 target_include_directories(helper PRIVATE ${ROOT}/shell)
-target_link_libraries(helper PRIVATE helpercore llama-common)   # llama.cpp brings libm
+target_link_libraries(helper PRIVATE helpercore llama-common)

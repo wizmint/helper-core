@@ -1,10 +1,4 @@
 #!/bin/sh
-# Runs every case in tests/cases through `helper drive` and compares what the core did with tests/expected.
-# Then checks the log (rule 9): replaying a recorded session gives the same effects as the session itself.
-#
-# A case may come with a configuration, tests/cases/NAME.config.json, used for both.
-#
-# Usage: tests/run.sh BIN [--bless]     --bless writes the expected files from the current output instead.
 set -eu
 bin=$1
 bless=${2:-}
@@ -28,7 +22,6 @@ for case in tests/cases/*.jsonl; do
         status=1
     fi
 
-    # The same session, compacting the core's memory after every message: nothing may change.
     if [ "$bless" != "--bless" ]; then
         "$bin" drive "$@" --compact < "$case" > "$tmp/$name.compacted" || true
         if ! diff -u "tests/expected/$name.txt" "$tmp/$name.compacted" > /dev/null; then
@@ -38,8 +31,6 @@ for case in tests/cases/*.jsonl; do
         fi
     fi
 
-    # The same session, recorded and replayed: the effects must match, apart from the logging itself and the
-    # errors for messages the core refused, which are never logged.
     rm -f "$tmp/$name.log"
     "$bin" drive "$@" --log "$tmp/$name.log" < "$case" | grep '^> ' | grep -v -e '"kind":"append_log"' -e '"kind":"error"' > "$tmp/$name.live" || true
     if [ -s "$tmp/$name.log" ]; then

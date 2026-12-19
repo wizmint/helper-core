@@ -4,8 +4,6 @@
 
 #include "yyjson.h"
 
-/* ---- yyjson on an arena ---- */
-
 static void *alc_malloc(void *ctx, size_t size)
 {
     return arena_alloc(ctx, size);
@@ -30,12 +28,10 @@ static yyjson_alc arena_alc(arena *a)
     return (yyjson_alc){ alc_malloc, alc_realloc, alc_free, a };
 }
 
-/* ---- reading ---- */
-
 typedef struct {
-    arena *mem;          /* where what is read is kept */
-    yyjson_alc alc;      /* writes JSON text into `mem` */
-    const char *why;     /* the field that was wrong */
+    arena *mem;
+    yyjson_alc alc;
+    const char *why;
 } reader;
 
 static str text_of(yyjson_val *v)
@@ -49,7 +45,6 @@ static bool fail(reader *r, const char *field)
     return false;
 }
 
-/* A string field; "" when absent and not required. Kept in the reader's arena. */
 static bool get_str(reader *r, yyjson_val *obj, const char *key, bool required, str *out)
 {
     yyjson_val *v = yyjson_obj_get(obj, key);
@@ -92,7 +87,6 @@ static bool get_i64(reader *r, yyjson_val *obj, const char *key, int64_t fallbac
     return true;
 }
 
-/* A whole number field that fits a long, no smaller than `low`. */
 static bool get_long(reader *r, yyjson_val *obj, const char *key, long fallback, long low, long *out)
 {
     int64_t v;
@@ -115,7 +109,6 @@ static bool get_bool(reader *r, yyjson_val *obj, const char *key, bool fallback,
     return true;
 }
 
-/* A number field from `low` to `high`; a setting left out is not given. */
 static bool get_setting(reader *r, yyjson_val *obj, const char *key, double low, double high, unsigned bit,
                         sampling *out, double *field)
 {
@@ -129,7 +122,6 @@ static bool get_setting(reader *r, yyjson_val *obj, const char *key, double low,
     return true;
 }
 
-/* An optional sampling object (`key`): temperature, top_p, top_k, min_p and presence_penalty, each optional. */
 static bool get_sampling(reader *r, yyjson_val *obj, const char *key, sampling *out)
 {
     *out = (sampling){ 0 };
@@ -150,7 +142,6 @@ static bool get_sampling(reader *r, yyjson_val *obj, const char *key, sampling *
     return ok;
 }
 
-/* A JSON value written back as compact text, for keeping as it is. */
 static bool write_json(reader *r, yyjson_val *v, str *out)
 {
     size_t n = 0;
@@ -205,8 +196,6 @@ static bool get_parts(reader *r, yyjson_val *obj, parts *out)
     return true;
 }
 
-/* A call's arguments are kept as the core writes them when they are a JSON object, given as an object or as text
- * holding one; anything else is kept as the model sent it and marked not usable. */
 static bool get_args(reader *r, yyjson_val *call, tool_call *c)
 {
     yyjson_val *v = yyjson_obj_get(call, "args");
@@ -254,7 +243,6 @@ static bool get_calls(reader *r, yyjson_val *obj, tool_calls *out)
     return true;
 }
 
-/* The optional "identity" object of a model: basename, size_label and finetune, as its GGUF header gives them. */
 static bool get_identity(reader *r, yyjson_val *obj, model_identity *out)
 {
     *out = (model_identity){ { "", 0 }, { "", 0 }, { "", 0 } };
@@ -265,8 +253,6 @@ static bool get_identity(reader *r, yyjson_val *obj, model_identity *out)
         && get_str(r, v, "size_label", false, &out->size_label) && get_str(r, v, "finetune", false, &out->finetune);
 }
 
-/* The optional "kind" of a model file: "chat" (the default), or another, such as "embedding" or "projector", for a
- * file that cannot hold a conversation. */
 static bool get_kind(reader *r, yyjson_val *obj, bool *cannot_chat)
 {
     str kind = { NULL, 0 };
@@ -362,8 +348,6 @@ static const struct {
     { "tools", MSG_TOOLS },
 };
 
-/* A setting's value as text, whatever JSON it came as, for the core to judge: a string as it is, a number in
- * digits, anything else as "?". Missing: NULL .p. */
 static bool get_setting_text(reader *r, yyjson_val *obj, const char *key, str *out)
 {
     yyjson_val *v = yyjson_obj_get(obj, key);
@@ -423,7 +407,6 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
     case MSG_MEMORY:
         return get_setting_text(r, root, "exchanges", &m->setting);
     case MSG_SETTINGS: {
-        /* The user's whole settings file, as it is: the settings the core knows are taken, the rest left alone. */
         yyjson_val *saved = yyjson_obj_get(root, "settings");
         if (saved == NULL || !yyjson_is_obj(saved)) {
             m->settings_wrong = saved != NULL;
@@ -471,8 +454,6 @@ decode_status decode_message(arena *scratch, const char *json, size_t len, messa
     }
     return DECODED;
 }
-
-/* ---- the configuration ---- */
 
 static bool get_tools(reader *r, yyjson_val *obj, profile *p)
 {
@@ -545,8 +526,6 @@ bool decode_config(arena *keep, arena *scratch, const char *json, size_t len, pr
     return true;
 }
 
-/* ---- writing ---- */
-
 static yyjson_mut_val *jstr(yyjson_mut_doc *d, str s)
 {
     return yyjson_mut_strn(d, s.p != NULL ? s.p : "", s.n);
@@ -575,7 +554,6 @@ static yyjson_mut_val *write_call(yyjson_mut_doc *d, const tool_call *c)
     yyjson_mut_val *o = yyjson_mut_obj(d);
     add_str(d, o, "id", c->id);
     add_str(d, o, "name", c->name);
-    /* Only text the core wrote itself goes in as raw JSON. */
     yyjson_mut_obj_add_val(d, o, "args", c->args_ok ? yyjson_mut_rawn(d, c->args.p, c->args.n) : jstr(d, c->args));
     return o;
 }
