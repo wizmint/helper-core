@@ -495,7 +495,7 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
                && get_setting_text(r, saved, "compact", &m->compact_setting);
     }
     case MSG_TOOLS:
-    case MSG_COMPACT: return get_setting_text(r, root, "state", &m->setting);
+    case MSG_COMPACT: return get_setting_text(r, root, "state", &m->setting) && get_str(r, root, "run", false, &m->run);
     case MSG_RESTORE:
         return get_str(r, root, "run", true, &m->run) && get_restored(r, root, m)
                && get_str(r, root, "summary", false, &m->summary) && get_long(r, root, "first", 0, 0, &m->first);

@@ -91,6 +91,8 @@ static int setting_command(shell *sh, helper_core *core, char *line, const char 
     yyjson_mut_doc *d = message(kind, &root);
     if (arg[0] != '\0')
         yyjson_mut_obj_add_strcpy(d, root, field, arg);
+    else if (strcmp(kind, "compact") == 0)
+        yyjson_mut_obj_add_str(d, root, "run", "main");
     return push(&sh->q, finish(d, root)) && drain(sh, core);
 }
 
@@ -158,7 +160,7 @@ static int run_command(shell *sh, helper_core *core, const char *kind)
 
 static int help(void)
 {
-    int lines = help_entry("/compact [off/auto]", "Auto compact old memory; off drops.");
+    int lines = help_entry("/compact [off/auto]", "Compact now; auto when full; off drops.");
     lines += help_entry("/exit", "Also /quit, quit and exit.");
     lines += help_entry("/forget", "Forget past turns up to this point.");
     lines += help_entry("/memory [n/auto]", "Remember n turns; 'auto' sends all.");

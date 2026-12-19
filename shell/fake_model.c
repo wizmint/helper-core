@@ -117,7 +117,7 @@ static int stream(yyjson_val *reply, const char *key, int reasoning, size_t *sho
         if (*stop)
             return 0;
         const char *s = yyjson_get_str(piece);
-        progress(ctx, reasoning ? s : "", reasoning ? "" : s, ++*tokens);
+        progress(ctx, reasoning ? s : "", reasoning ? "" : s, ++*tokens, 0, 0);
         if (++*shown == interrupt_after) {
             fflush(stdout);
             for (int press = 0; press < presses; press++)
@@ -183,6 +183,9 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         snprintf(err, errlen, "the fake model has no more replies");
         return GENERATE_FAILED;
     }
+    int reading = yyjson_get_int(yyjson_obj_get(r, "reading"));
+    for (int done = 0; progress != NULL && reading > 0 && done <= reading; done += reading / 2)
+        progress(ctx, "", "", 0, done, reading);
     info->prompt_tokens = yyjson_get_int(yyjson_obj_get(r, "prompt_tokens"));
     info->too_long = yyjson_get_bool(yyjson_obj_get(r, "too_long"));
     info->cut_off = yyjson_get_bool(yyjson_obj_get(r, "cut_off"));

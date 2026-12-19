@@ -1,5 +1,5 @@
-[2mloading fake…[0m
-[2mready: fake. Ctrl-C stops a reply; [33m/help[0m[2m lists the commands.[0m
+[38;5;208mloading fake…[0m
+[38;5;208mready: fake. Ctrl-C stops a reply; [33m/help[0m[38;5;208m lists the commands.[0m
 
 [1m›[0m [38;5;75m[0m[fake] call: 1 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
 [fake] system ends: You are a helpful assistant running on the user's own device.
@@ -16,27 +16,27 @@ Tea is good.
 --- exit 0
 --- conversation kept
 === the same conversation, started again
-[2mloading fake…[0m
-[2mready: fake. Ctrl-C stops a reply; [33m/help[0m[2m lists the commands.[0m
-[2mcontinuing the saved conversation of 4 messages[0m
+[38;5;208mloading fake…[0m
+[38;5;208mready: fake. Ctrl-C stops a reply; [33m/help[0m[38;5;208m lists the commands.[0m
+[38;5;208mcontinuing the saved conversation of 4 messages[0m
 
-[1m›[0m [38;5;75m[0m[2mrecall can search 4 earlier messages, from DATE. Ask with [33m/recall what is my name?[0m
+[1m›[0m [38;5;75m[0m[38;5;208mrecall can search 4 earlier messages, from DATE. Ask with [33m/recall what is my name?[0m
 
-[1m›[0m [38;5;75m[0m[2m  · recall[0m
+[1m›[0m [38;5;75m[0m[38;5;208m  · recall[0m
 [fake] call: 7 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
 [fake] system ends: You are a helpful assistant running on the user's own device.
 [fake] last turn, tool: Passages from earlier in this conversation, best match first: | - On DATE: |   User: My name is Fiona. |   Assistant: Hello, Fiona.
 Hello, Fiona.
 
-[1m›[0m [38;5;75m[0m[2mthe model now gets only your new message[0m
+[1m›[0m [38;5;75m[0m[38;5;208mthe model now gets only your new message[0m
 
-[1m›[0m [38;5;75m[0m[2m  · recall[0m
+[1m›[0m [38;5;75m[0m[38;5;208m  · recall[0m
 [fake] call: 3 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
 [fake] system ends: You are a helpful assistant running on the user's own device.
 [fake] last turn, tool: Passages from earlier in this conversation, best match first: | - On DATE: |   User: My name is Fiona. |   Assistant: Hello, Fiona.
 Tea is good.
 
-[1m›[0m [38;5;75m[0m[2m  · recall[0m
+[1m›[0m [38;5;75m[0m[38;5;208m  · recall[0m
 [fake] call: 3 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
 [fake] system ends: You are a helpful assistant running on the user's own device.
 [fake] last turn, tool: Passages from earlier in this conversation, best match first: | - On DATE: |   User: I like green tea. |   Assistant: Tea is good.
@@ -49,7 +49,7 @@ I found nothing.
 
 [1m›[0m [38;5;75m[0m[fake] cache cleared
 [H[2J[3J
-[1m›[0m [38;5;75m[0m[2mthere is nothing to recall yet. Ask with [33m/recall what is my name?[0m
+[1m›[0m [38;5;75m[0m[38;5;208mthere is nothing to recall yet. Ask with [33m/recall what is my name?[0m
 
 [1m›[0m [38;5;75m[0m
 --- stderr

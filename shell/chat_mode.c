@@ -208,24 +208,34 @@ static void end_reasoning(shell *sh)
     fputs(PLAIN, stdout);
 }
 
-static void compacting(shell *sh)
+enum { READING_SHOWN = 512 };
+
+static void compacting(shell *sh, int read, int to_read)
 {
-    fprintf(stderr, "\r  %scompacting (%lds)…%s", COMMAND, (long)(time(NULL) - sh->compact_start), PLAIN);
+    fprintf(stderr, "\r\033[K  %scompacting (%lds)…", NOTE, (long)(time(NULL) - sh->compact_start));
+    if (to_read > 0)
+        fprintf(stderr, " %d%%", read * 100 / to_read);
+    fputs(PLAIN, stderr);
     sh->counting = 1;
 }
 
-static void progress(void *ctx, const char *reasoning, const char *text, int tokens)
+static void progress(void *ctx, const char *reasoning, const char *text, int tokens, int read, int to_read)
 {
     shell *sh = ctx;
     if (sh->quiet) {
-        compacting(sh);
+        compacting(sh, tokens == 0 ? read : 0, tokens == 0 ? to_read : 0);
         return;
     }
-    if (tokens == 0)
+    if (tokens == 0) {
+        if (to_read >= READING_SHOWN) {
+            fprintf(stderr, "\r\033[K  %sreading the conversation… %d%%%s", NOTE, read * 100 / to_read, PLAIN);
+            sh->counting = 1;
+        }
         return;
+    }
     if (*reasoning == '\0' && *text == '\0') {
         if (sh->streamed_reasoning.n == 0 && sh->streamed_text.n == 0) {
-            fprintf(stderr, "\r  %s… %d tokens%s", NOTE, tokens, PLAIN);
+            fprintf(stderr, "\r\033[K  %s… %d tokens%s", NOTE, tokens, PLAIN);
             sh->counting = 1;
         }
         return;
@@ -281,7 +291,7 @@ static void call(shell *sh, yyjson_val *effect)
     if (sh->streamed_reasoning.n > 0 || sh->streamed_text.n > 0)
         printf("\n");
     if (summary && status == GENERATE_DONE)
-        printf("  %scompacted (%lds)%s\n", COMMAND, (long)(time(NULL) - sh->compact_start), PLAIN);
+        printf("  %scompacted (%lds)%s\n", NOTE, (long)(time(NULL) - sh->compact_start), PLAIN);
 
     yyjson_mut_val *root;
     yyjson_mut_doc *d;
@@ -402,7 +412,7 @@ static void show(shell *sh, yyjson_val *effect)
         printf("%s%s%s\n", NOTE, str_of(effect, "text"), PLAIN);
     } else if (strcmp(event, "compacting") == 0) {
         sh->compact_start = time(NULL);
-        compacting(sh);
+        compacting(sh, 0, 0);
     }
 }
 
@@ -495,6 +505,43 @@ int drain(shell *sh, helper_core *core)
     return 1;
 }
 
+enum { READ_LINE, READ_NONE, READ_TOO_LONG, READ_FAILED };
+enum { LINE_MOST = 1 << 20 };
+
+/* One whole line, however long, so a long pasted message is never split in two. A line over LINE_MOST is read to
+   its end and dropped. */
+static int read_line(char **line, size_t *cap)
+{
+    size_t n = 0, total = 0;
+    for (;;) {
+        if (*cap - n < 4096) {
+            size_t more = *cap ? *cap * 2 : 8192;
+            char *grown = realloc(*line, more);
+            if (grown == NULL)
+                return READ_FAILED;
+            *line = grown;
+            *cap = more;
+        }
+        if (fgets(*line + n, (int)(*cap - n), stdin) == NULL)
+            break;
+        size_t got = strlen(*line + n);
+        n += got;
+        total += got;
+        if (n > 0 && (*line)[n - 1] == '\n')
+            break;
+        if (n > LINE_MOST)
+            n = 0;
+    }
+    if (total > LINE_MOST)
+        return READ_TOO_LONG;
+    if (n == 0) {
+        if (*line != NULL)
+            (*line)[0] = '\0';
+        return READ_NONE;
+    }
+    return READ_LINE;
+}
+
 int chat_main(helper_core *core, const char *models_dir, const char *registry_path, const char *settings_path,
               const char *store_path, FILE *log, int think)
 {
@@ -522,7 +569,8 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
     char *saved = ok ? store_restore_message(sh.store, "main") : NULL;
     if (saved != NULL)
         ok = push(&sh.q, saved) && drain(&sh, core);
-    char line[8192];
+    char *line = NULL;
+    size_t cap = 0;
     while (ok) {
         if (sh.stopped)
             platform_drop_typed_ahead();
@@ -530,15 +578,19 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
         printf("\n%s›%s %s", BOLD, PLAIN, YOU);
         fflush(stdout);
         at_prompt = 0;
-        char *got = fgets(line, sizeof line, stdin);
+        int got = read_line(&line, &cap);
         printf("%s", PLAIN);
-        if (got == NULL && at_prompt) {
+        if (got == READ_NONE && at_prompt) {
             clearerr(stdin);
             putchar('\n');
             continue;
         }
-        if (got == NULL)
+        if (got == READ_NONE || got == READ_FAILED)
             break;
+        if (got == READ_TOO_LONG) {
+            printf("%sthat message is over 1 MB, so it was not sent%s\n", NOTE, PLAIN);
+            continue;
+        }
         size_t n = strlen(line);
         while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
             line[--n] = '\0';
@@ -563,6 +615,7 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
         ok = push(&sh.q, finish(d, root)) && drain(&sh, core);
     }
     printf("\n");
+    free(line);
     model_free(sh.model);
     store_close(sh.store);
     free(sh.q.items);

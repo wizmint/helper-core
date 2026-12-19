@@ -40,7 +40,8 @@ void model_clear_cache(helper_model *m);
 
 typedef enum { GENERATE_DONE, GENERATE_STOPPED, GENERATE_FAILED } generate_status;
 
-typedef void (*generate_progress)(void *ctx, const char *reasoning, const char *text, int tokens);
+typedef void (*generate_progress)(void *ctx, const char *reasoning, const char *text, int tokens, int read,
+                                  int to_read);
 
 typedef struct {
     int prompt_tokens;

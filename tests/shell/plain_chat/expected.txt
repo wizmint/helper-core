@@ -1,7 +1,7 @@
-[2mloading fake…[0m
-[2mready: fake. Ctrl-C stops a reply; [33m/help[0m[2m lists the commands.[0m
+[38;5;208mloading fake…[0m
+[38;5;208mready: fake. Ctrl-C stops a reply; [33m/help[0m[38;5;208m lists the commands.[0m
 
-[1m›[0m [38;5;75m[0m[33m/compact [off/auto][0m  [33mAuto compact old memory; off drops.[0m
+[1m›[0m [38;5;75m[0m[33m/compact [off/auto][0m  [33mCompact now; auto when full; off drops.[0m
 [33m/exit[0m                [33mAlso /quit, quit and exit.[0m
 [33m/forget[0m              [33mForget past turns up to this point.[0m
 [33m/memory [n/auto][0m     [33mRemember n turns; 'auto' sends all.[0m
@@ -14,7 +14,7 @@
 
 [33mcontrol-c[0m            [33mStop the current AI turn[0m
 
-[1m›[0m [38;5;75m[0m[2mno such command; [33m/help[0m[2m lists them[0m
+[1m›[0m [38;5;75m[0m[38;5;208mno such command; [33m/help[0m[38;5;208m lists them[0m
 
 [1m›[0m [38;5;75m[0m[fake] call: 1 turns, 2 tools, think 0, max_tokens 1024, sampling 0.7 0.8 20 0.02 1.5
 A [1;97mmagnetar[22;39m is a [3mvery[23m magnetic [1;97mneutron star[22;39m.

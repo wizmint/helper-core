@@ -36,8 +36,8 @@ make lint       # clang-tidy with the rules in .clang-tidy; any finding fails (T
 make format     # clang-format every file to .clang-format; make format-check only reports (FORMAT=...)
 ```
 
-`make test` runs 44 recorded sessions: 26 through the core alone (each also with memory reclaimed after every message,
-and replayed from its log), and 18 through the chat on a scripted fake model. Then it checks every model call in them
+`make test` runs 46 recorded sessions: 27 through the core alone (each also with memory reclaimed after every message,
+and replayed from its log), and 19 through the chat on a scripted fake model. Then it checks every model call in them
 keeps the start of the request the same, so llama.cpp's prompt cache keeps working.
 
 Talk to a model: build the chat shell (needs CMake and a C++17 compiler; the first build compiles llama.cpp) and
@@ -58,7 +58,7 @@ In the chat:
 | `/help` | the list of commands, taken off the screen again when you send your next message |
 | `/memory N` | send the model only your new message and the last N exchanges; `/memory 0` only the new message; `/memory auto` as much as fits (the default) |
 | `/tools` | list the tools offered; `/tools off` and `/tools on` |
-| `/compact` | `/compact off` (the default) drops the oldest part of a conversation too long for the model; `/compact auto` has the model summarize it first |
+| `/compact` | `/compact` alone summarizes the conversation now, all but your last exchange; `/compact off` (the default) drops the oldest part of a conversation too long for the model; `/compact auto` has the model summarize it first |
 | `/recall Q` | search the whole conversation, also what the model no longer sees, and answer Q from it; `/recall` alone says how much it can search |
 | `/new` | a new conversation: deletes the old one from this computer and the model's cache, and clears the screen |
 | `/forget`, `/remember` | the model forgets the conversation so far, or gets it back, as much as fits |
@@ -70,6 +70,10 @@ Any line starting with `/` and a letter is a command and never reaches the model
 are saved in `~/.config/helper/settings.json` (`$XDG_CONFIG_HOME/helper`; `%APPDATA%\helper` on Windows), or
 `--settings FILE`. A settings file the chat cannot read is left alone and the defaults are used. The conversation is
 kept beside it in `conversation.db`, readable only by you, until `/new` deletes it.
+
+What you type is blue, commands and `/help` yellow, the model's thinking dark grey, and everything the chat itself
+reports orange: notes, tool calls, "reading the conversation… 40%" while the model reads a long prompt, and
+"compacting (5s)…". A message can be as long as you like up to 1 MB; a pasted one stays one message.
 
 The model's sampling settings come from the app's model registry (`registry/models.json`, the makers'
 recommendations for known models, so nothing is fetched while you chat), else from its GGUF file when it has them.

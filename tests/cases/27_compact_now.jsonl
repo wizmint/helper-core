@@ -1,0 +1,27 @@
+# compact with a run compacts now: everything before the user's last message is summarized, and that message and
+# its reply stay as they are. The model is not called after. Until the summary is in, nothing moves, so a failed or
+# stopped summary loses nothing. compact without a run still says what the setting is.
+{"v":1,"kind":"start","now":1000}
+{"v":1,"kind":"hardware_detected","re":1,"ram":8589934592,"now":1001}
+{"v":1,"kind":"inventory","re":1,"now":1002,"models":[{"name":"small-1b","path":"models/small-1b.gguf","bytes":800000000,"ctx_max":32768,"kv_per_token":32768},{"name":"medium-4b","path":"models/medium-4b.gguf","bytes":2500000000,"ctx_max":32768,"kv_per_token":73728},{"name":"large-14b","path":"models/large-14b.gguf","bytes":9000000000,"ctx_max":32768,"kv_per_token":196608}]}
+{"v":1,"kind":"model_loaded","re":2,"now":1003}
+{"v":1,"kind":"compact","run":"r1","now":1999}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"My name is Fiona."}],"now":2000}
+{"v":1,"kind":"model_replied","run":"r1","re":3,"parts":[{"type":"text","text":"Hello, Fiona."}],"tokens":4,"now":2001}
+{"v":1,"kind":"compact","run":"r1","now":2002}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"I live in Leipzig."}],"now":2003}
+{"v":1,"kind":"compact","run":"r1","now":2004}
+{"v":1,"kind":"model_replied","run":"r1","re":4,"parts":[{"type":"text","text":"A fine city."}],"tokens":4,"now":2005}
+# The summary fails: nothing is lost.
+{"v":1,"kind":"compact","run":"r1","now":2006}
+{"v":1,"kind":"model_failed","run":"r1","re":5,"reason":"llama.cpp failed while generating","now":2007}
+# Stopped: nothing is lost either.
+{"v":1,"kind":"compact","run":"r1","now":2008}
+{"v":1,"kind":"stop","run":"r1","now":2009}
+{"v":1,"kind":"compact","run":"r1","now":2010}
+{"v":1,"kind":"model_replied","run":"r1","re":7,"parts":[{"type":"text","text":"The user is Fiona."}],"tokens":5,"now":2011}
+{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"Where do I live?"}],"now":2012}
+{"v":1,"kind":"model_replied","run":"r1","re":8,"parts":[{"type":"text","text":"Leipzig."}],"tokens":2,"now":2013}
+{"v":1,"kind":"compact","now":2014}
+{"v":1,"kind":"memory","exchanges":1,"now":2015}
+{"v":1,"kind":"compact","run":"r1","now":2016}

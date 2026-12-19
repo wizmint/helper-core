@@ -57,7 +57,7 @@ void use_colors(void)
     YOU = "\033[38;5;75m";
     COMMAND = "\033[33m";
     REASONING = "\033[38;5;242m";
-    NOTE = "\033[2m";
+    NOTE = "\033[38;5;208m";
     BOLD = "\033[1m";
     PLAIN = "\033[0m";
 }

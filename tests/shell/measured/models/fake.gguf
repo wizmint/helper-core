@@ -1,7 +1,7 @@
 {"bytes": 1000000, "ctx_max": 32768,
  "replies": [
   {"error": "the conversation does not fit the model's context", "too_long": true, "prompt_tokens": 40000},
-  {"text": ["Hello."], "prompt_tokens": 60},
+  {"text": ["Hello."], "prompt_tokens": 60, "reading": 2000},
   {"error": "the conversation does not fit the model's context", "too_long": true, "prompt_tokens": 40000},
   {"text": ["Short enough now."], "prompt_tokens": 120},
   {"text": ["And on and on"], "cut_off": true, "prompt_tokens": 150}

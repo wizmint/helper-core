@@ -148,6 +148,7 @@ typedef struct {
     long sent_estimate;
     long next_seq;
     const turn *sent_from;
+    const turn *compact_to;
     bool retried;
     bool shrink;
 } run;

@@ -265,12 +265,16 @@ static common_chat_templates_inputs read_request(yyjson_val *req, bool think)
     return inputs;
 }
 
-enum { RAN = 0, HALTED = 1, BROKE = -1 };
+enum { RAN = 0, HALTED = 1, BROKE = -1, READ_STEP = 512 };
 
 static int feed(helper_model *m, llama_batch_ext *batch, const llama_token *tokens, size_t n,
                 volatile sig_atomic_t *stop, generate_progress progress = nullptr, void *pctx = nullptr)
 {
     size_t step = llama_n_batch(m->ctx);
+    if (progress != nullptr && step > READ_STEP)
+        step = READ_STEP;
+    if (progress != nullptr)
+        progress(pctx, "", "", 0, 0, (int)n);
     for (size_t i = 0; i < n; i += step) {
         size_t k = n - i < step ? n - i : step;
         llama_batch_ext_clear(batch);
@@ -288,7 +292,7 @@ static int feed(helper_model *m, llama_batch_ext *batch, const llama_token *toke
         if (*stop)
             return HALTED;
         if (progress != nullptr)
-            progress(pctx, "", "", 0);
+            progress(pctx, "", "", 0, (int)(i + k), (int)n);
     }
     return RAN;
 }
@@ -423,7 +427,7 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
                 const common_chat_msg &partial = preview.feed(chunk);
                 std::string r = added(shown_reasoning, partial.reasoning_content);
                 std::string t = added(shown_text, partial.content);
-                progress(pctx, r.c_str(), t.c_str(), n);
+                progress(pctx, r.c_str(), t.c_str(), n, 0, 0);
             }
             bool stopped_by_text = false;
             for (const auto &s : session.additional_stops()) {

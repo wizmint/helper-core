@@ -371,16 +371,22 @@ measurement is a message, so a replay makes the same choices (rule 9).
 
 **When the conversation stops fitting.** `fit_context` (`src/update.c`) cuts the oldest turns in one large step, down
 to half of what fits, at the start of a user turn (rule 10). What happens to the turns before the cut is the user's
-choice, `compact(off | auto)`. It is saved like `memory`; the terminal shell has it as `/compact`, and `/compact` alone
-shows it.
+choice, `compact(off | auto)`. It is saved like `memory`; the terminal shell has it as `/compact`. `compact(run)`,
+with no state, compacts now, whatever the setting (`/compact` alone): everything before the user's last message is
+summarized, that message and its reply stay, and the model is not called after. Nothing moves until the summary is
+in, so a summary that fails or is stopped loses nothing, and the user is told. It is refused while a reply is being
+written, while `memory` or `forget` keeps the model from the whole conversation, and when there is only one exchange.
+`compact` with neither says what the setting is.
 
 - `off`, the default: the turns are no longer sent. They stay saved, where `/recall` finds them. The app is designed
   for small models, which summarize unreliably, and a wrong summary is worse than a gap.
 - `auto`: before the call that would cut, the core asks for a summary of the cut turns and the previous summary, if
   any, so there is only one summary and its size is bounded. That is a `call_model` with `purpose: summary` on role
   `fast` (every role is the one model in version 0), capped at an eighth of what fits, between 64 and 1,024 tokens;
-  the core shows `compacting` first, and the chat draws it in yellow as "compacting (5s)…", counting up while the
-  model reads and writes, then "compacted (12s)", instead of streaming the summary. The summary is sent appended to the system prompt,
+  the core shows `compacting` first, and the chat draws it in orange as "compacting (5s)… 40%", counting up while the
+  model reads (the percentage) and writes, then "compacted (12s)", instead of streaming the summary. A long prompt
+  of an ordinary call shows "reading the conversation… 40%" the same way: `model_generate` reports after every 512
+  tokens it reads. The summary is sent appended to the system prompt,
   as chat templates expect user and assistant turns to alternate; it only changes when the start of the context moves
   anyway. It is saved with `save_summary(run, text, first)`, `first` being the turn it ends before, and comes back with
   `restore`. If the call fails or the model writes nothing, the cut turns are dropped as with `off`, the earlier summary

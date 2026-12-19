@@ -346,7 +346,7 @@ static sampling layer(sampling below, sampling above)
 }
 
 static void end_turn(step *st, run *r, str error);
-static void summarize(step *st, run *r, const turn *from);
+static void summarize(step *st, run *r, const turn *from, const turn *to);
 
 static void call_model(step *st, run *r)
 {
@@ -368,7 +368,7 @@ static void call_model(step *st, run *r)
         note(st, r->id, STR("the conversation was longer than estimated; sending less of it"));
     r->shrink = false;
     if (may_summarize && was != NULL && r->first != was) {
-        summarize(st, r, was);
+        summarize(st, r, was, r->first);
         return;
     }
     if (tokens > room) {
@@ -574,7 +574,7 @@ static str transcript(step *st, const run *r, const turn *from, const turn *upto
     return (str){ p, (size_t)(at - p) };
 }
 
-static void summarize(step *st, run *r, const turn *from)
+static void summarize(step *st, run *r, const turn *from, const turn *to)
 {
     long cap = summary_cap(st, r);
     long room = st->s->plan.context - cap - (long)(sizeof SUMMARIZER / 4) - estimate(r->summary) - 64;
@@ -584,7 +584,7 @@ static void summarize(step *st, run *r, const turn *from)
         st->failed = true;
         return;
     }
-    *at = (part){ PART_TEXT, transcript(st, r, from, r->first, room) };
+    *at = (part){ PART_TEXT, transcript(st, r, from, to, room) };
     *t = (turn){ .kind = TURN_USER, .content = { at, 1 }, .tokens = -1 };
     r->phase = RUN_SUMMARIZING;
     r->summary_effect = new_id(st);
@@ -603,6 +603,12 @@ static void summary_dropped(step *st, run *r, str why)
 {
     r->phase = RUN_IDLE;
     r->summary_effect = 0;
+    if (r->compact_to != NULL) {
+        r->compact_to = NULL;
+        note(st, r->id, said(st, STR("the conversation was not compacted: "), why));
+        show(st, r->id, SHOW_DONE, (str){ NULL, 0 });
+        return;
+    }
     show(st, r->id, SHOW_NOTE,
          said(st, STR("the oldest part of the conversation was dropped, as it could not be summarized: "), why));
     call_model(st, r);
@@ -622,9 +628,17 @@ static void summarized(step *st, run *r, const message *m)
     r->summary = one_text(st, text);
     r->phase = RUN_IDLE;
     r->summary_effect = 0;
+    const turn *to = r->compact_to;
+    if (to != NULL)
+        r->first = to;
+    r->compact_to = NULL;
     effect *e = emit(st, EFFECT_SAVE_SUMMARY, r->id);
     e->content = r->summary;
     e->value = r->first != NULL ? r->first->seq : 0;
+    if (to != NULL) {
+        show(st, r->id, SHOW_DONE, (str){ NULL, 0 });
+        return;
+    }
     call_model(st, r);
 }
 
@@ -1038,7 +1052,11 @@ static void on_tool_finished(step *st, const message *m)
 static void stop_run(step *st, run *r)
 {
     effect *e = emit(st, EFFECT_CANCEL, r->id);
-    if (r->phase == RUN_WAITING_MODEL || r->phase == RUN_SUMMARIZING) {
+    if (r->phase == RUN_SUMMARIZING && r->compact_to != NULL) {
+        e->cancel[e->ncancel++] = r->summary_effect;
+        r->compact_to = NULL;
+        r->summary_effect = 0;
+    } else if (r->phase == RUN_WAITING_MODEL || r->phase == RUN_SUMMARIZING) {
         e->cancel[e->ncancel++] = r->phase == RUN_SUMMARIZING ? r->summary_effect : r->model_effect;
         placeholder(st, r, STR("(the user stopped this reply)"));
     } else {
@@ -1182,8 +1200,34 @@ static bool compact_of(str s, bool *on)
     return false;
 }
 
+static void compact_now(step *st, const message *m)
+{
+    run *r = find_run(st->s, m->run);
+    const turn *to = r != NULL ? latest_user(r) : NULL;
+    if (r != NULL && r->phase != RUN_IDLE) {
+        show(st, r->id, SHOW_ERROR, STR("wait for the reply to finish, or stop it first"));
+        return;
+    }
+    if (st->s->memory >= 0 || (r != NULL && r->forgotten != NULL)) {
+        note(st, m->run,
+             STR("the model is not sent the whole conversation now (/memory or /forget), so there is nothing to "
+                 "compact"));
+        return;
+    }
+    if (to == NULL || to == r->first || view_start(st->s, r) == to) {
+        note(st, m->run, STR("there is nothing to compact yet: only your last message and its reply"));
+        return;
+    }
+    r->compact_to = to;
+    summarize(st, r, view_start(st->s, r), to);
+}
+
 static void on_compact(step *st, const message *m)
 {
+    if (m->setting.p == NULL && m->run.n > 0) {
+        compact_now(st, m);
+        return;
+    }
     if (m->setting.p == NULL) {
         note(st, (str){ NULL, 0 }, compact_said(st->s->compact_auto, false));
         return;

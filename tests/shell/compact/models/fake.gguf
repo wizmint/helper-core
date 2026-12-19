@@ -1,1 +1,1 @@
-{"bytes": 1000000, "ctx_max": 32768, "echo": true, "replies": [{"text": ["A1"]}, {"text": ["A2"]}, {"text": ["The user is Fiona and lives in Leipzig."]}, {"text": ["A3"]}, {"text": ["A4"]}]}
+{"bytes": 1000000, "ctx_max": 32768, "echo": true, "replies": [{"text": ["A1"]}, {"text": ["A2"]}, {"text": ["The user is Fiona and lives in Leipzig."], "reading": 3000}, {"text": ["A3"]}, {"text": ["A4"]}]}
