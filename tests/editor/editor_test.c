@@ -50,6 +50,8 @@ int main(void)
     expect("left and insert", &e, "hllo\033[D\033[D\033[De\r", EDITOR_SUBMIT, "hello", 2);
     expect("home and end", &e, "ello\001h\005!\r", EDITOR_SUBMIT, "hello!", 6);
     expect("alt-enter starts a line", &e, "one\033\rtwo\r", EDITOR_SUBMIT, "one\ntwo", 7);
+    expect("shift-enter, where the terminal tells it apart", &e, "one\033[13;2utwo\033[27;2;13~three\r", EDITOR_SUBMIT,
+           "one\ntwo\nthree", 13);
     expect("ctrl-j starts a line", &e, "one\ntwo\r", EDITOR_SUBMIT, "one\ntwo", 7);
     expect("a paste stays one message", &e, "\033[200~line one\rline two\r\nline three\033[201~\r", EDITOR_SUBMIT,
            "line one\nline two\nline three", 28);

@@ -16,8 +16,9 @@ bool platform_stdout_is_terminal(void);
 int platform_columns(void);
 int platform_rows(void);
 
-/* Raw input for the line editor: every key as the terminal sends it, nothing echoed, Ctrl-C as a byte. Off again
-   while a reply is written, so Ctrl-C stops it. Leaving the program puts the terminal back. */
+/* Raw input for the line editor: every key as the terminal sends it, nothing echoed, Ctrl-C as a byte, and what
+   was typed before it dropped. Off again while a reply is written, so Ctrl-C stops it, but still with nothing
+   echoed, so typing then cannot run into the reply. Leaving the program puts the terminal back as it was. */
 bool platform_raw(bool on);
 long platform_read_input(char *buf, size_t n);
 

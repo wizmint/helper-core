@@ -76,10 +76,12 @@ What you type is blue, commands and `/help` yellow, the model's thinking dark gr
 reports orange: notes, tool calls, "reading the conversation… 40%" while the model reads a long prompt, and
 "compacting (5s)…". A message can be as long as you like up to 1 MB; a pasted one stays one message.
 
-The prompt is a small line editor: Alt-Enter or Ctrl-J starts a new line, Enter sends, ←/→ and Home/End
+The prompt is a small line editor: Ctrl-J or Alt-Enter starts a new line (Shift-Enter too, in terminals that
+send it apart from Enter, such as kitty, WezTerm or iTerm2 with its extended keys; macOS Terminal does not, and
+needs "Use Option as Meta key" for Alt-Enter), Enter sends, ←/→ and Home/End
 (Ctrl-A/Ctrl-E) move, Alt-←/→ by words, ↑/↓ move between the lines of a message and past it through what you sent
 before, Ctrl-U/Ctrl-K/Ctrl-W delete, Ctrl-L clears the screen, Ctrl-C clears what you typed and Ctrl-D on an empty
-prompt quits. A message taller than the window shows its last rows. When input is not a terminal, lines are read
+prompt quits. A message taller than the window shows its last rows. What you type while a reply is written is not shown, and is dropped. When input is not a terminal, lines are read
 as they are.
 
 The model's sampling settings come from the app's model registry (`registry/models.json`, the makers'

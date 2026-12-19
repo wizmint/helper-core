@@ -64,9 +64,11 @@ int platform_rows(void)
 static DWORD cooked;
 static bool is_raw;
 
+static bool saved;
+
 static void put_back(void)
 {
-    if (is_raw)
+    if (saved)
         SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), cooked);
     is_raw = false;
 }
@@ -75,12 +77,13 @@ bool platform_raw(bool on)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
     if (!on) {
-        put_back();
+        if (is_raw)
+            SetConsoleMode(in, cooked & ~(DWORD)ENABLE_ECHO_INPUT);
+        is_raw = false;
         return true;
     }
     if (is_raw)
         return true;
-    static bool saved;
     if (!saved) {
         if (!GetConsoleMode(in, &cooked))
             return false;
@@ -89,6 +92,7 @@ bool platform_raw(bool on)
     }
     DWORD raw = (cooked & ~(DWORD)(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT))
                 | ENABLE_VIRTUAL_TERMINAL_INPUT;
+    FlushConsoleInputBuffer(in);
     if (!SetConsoleMode(in, raw))
         return false;
     is_raw = true;

@@ -68,7 +68,7 @@ static bool is_raw, saved;
 
 static void put_back(void)
 {
-    if (is_raw)
+    if (saved)
         tcsetattr(STDIN_FILENO, TCSANOW, &cooked);
     is_raw = false;
 }
@@ -76,7 +76,12 @@ static void put_back(void)
 bool platform_raw(bool on)
 {
     if (!on) {
-        put_back();
+        if (!is_raw)
+            return true;
+        struct termios waiting = cooked;
+        waiting.c_lflag &= ~(tcflag_t)ECHO;
+        tcsetattr(STDIN_FILENO, TCSANOW, &waiting);
+        is_raw = false;
         return true;
     }
     if (is_raw)
@@ -93,7 +98,7 @@ bool platform_raw(bool on)
     raw.c_cflag |= CS8;
     raw.c_cc[VMIN] = 1;
     raw.c_cc[VTIME] = 0;
-    if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0)
+    if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw) != 0)
         return false;
     is_raw = true;
     return true;

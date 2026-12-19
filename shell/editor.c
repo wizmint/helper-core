@@ -221,12 +221,19 @@ static int number(const char *s, size_t n, size_t *i)
 static editor_status sequence(editor *e, char final)
 {
     size_t i = 0;
-    int a = number(e->seq, e->nseq, &i), b = 0;
+    int a = number(e->seq, e->nseq, &i), b = 0, c = 0;
     if (i < e->nseq && e->seq[i] == ';') {
         i++;
         b = number(e->seq, e->nseq, &i);
     }
+    if (i < e->nseq && e->seq[i] == ';') {
+        i++;
+        c = number(e->seq, e->nseq, &i);
+    }
     int word = b == 3 || b == 5;
+    /* Shift-Enter, or Ctrl-Enter, where the terminal tells them from Enter: kitty's keys (13;2u) and xterm's
+       modifyOtherKeys (27;2;13~). */
+    int new_line = (final == 'u' && a == '\r') || (final == '~' && a == 27 && c == '\r');
     if (final == '~' && a == 200)
         e->pasting = 1;
     else if (final == '~' && a == 201) {
@@ -234,6 +241,8 @@ static editor_status sequence(editor *e, char final)
         e->after_cr = 0;
     } else if (e->pasting)
         return EDITOR_GOING;
+    else if (new_line)
+        insert(e, "\n", 1);
     else if (final == '~' && a == 3)
         cut(e, e->at, after(e, e->at));
     else if ((final == '~' && (a == 1 || a == 7)) || final == 'H')
