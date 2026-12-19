@@ -159,7 +159,7 @@ static int run_command(shell *sh, helper_core *core, const char *kind)
 static int help(void)
 {
     int lines = help_entry("/compact [off/auto]", "Auto compact old memory; off drops.");
-    lines += help_entry("/exit", "Also /quit, quit, exit & control-c.");
+    lines += help_entry("/exit", "Also /quit, quit and exit.");
     lines += help_entry("/forget", "Forget past turns up to this point.");
     lines += help_entry("/memory [n/auto]", "Remember n turns; 'auto' sends all.");
     lines += help_entry("/new", "Delete current chat and start over.");

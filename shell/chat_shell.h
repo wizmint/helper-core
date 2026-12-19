@@ -3,6 +3,8 @@
 
 #include <stdio.h>
 
+#include <time.h>
+
 #include "helper_core.h"
 #include "markup.h"
 #include "messages.h"
@@ -28,6 +30,7 @@ typedef struct {
     int stopped;
     int help_rows;
     int quiet;
+    time_t compact_start;
     store *store;
 } shell;
 

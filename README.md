@@ -62,7 +62,7 @@ In the chat:
 | `/recall Q` | search the whole conversation, also what the model no longer sees, and answer Q from it; `/recall` alone says how much it can search |
 | `/new` | a new conversation: deletes the old one from this computer and the model's cache, and clears the screen |
 | `/forget`, `/remember` | the model forgets the conversation so far, or gets it back, as much as fits |
-| `/quit` | quit; so do `/exit`, an empty line and Ctrl-D. Ctrl-C stops a reply; a second one quits |
+| `/quit` | quit; so do `/exit`, `quit`, `exit` and Ctrl-D. Ctrl-C stops a reply, or clears what you were typing; it never quits, and neither does an empty line |
 
 Any line starting with `/` and a letter is a command and never reaches the model. `/memory`, `/tools` and `/compact`
 are saved in `~/.config/helper/settings.json` (`$XDG_CONFIG_HOME/helper`; `%APPDATA%\helper` on Windows), or

@@ -24,7 +24,7 @@ for dir in tests/shell/*/; do
           cat "$tmp/$name.out"; echo "--- stderr"; cat "$tmp/$name.err"; echo "--- exit $code"
           if [ -f "$tmp/settings.json" ]; then echo "--- settings after:"; cat "$tmp/settings.json"; echo; fi
           if [ -f "$tmp/conversation.db" ]; then echo "--- conversation kept"; else echo "--- no conversation kept"; fi
-        } | sed -E "s|$tmp/|TMP/|g; s/[0-9]{4}-[0-9]{2}-[0-9]{2}/DATE/g" >> "$tmp/$name.txt"
+        } | sed -E "s|$tmp/|TMP/|g; s/[0-9]{4}-[0-9]{2}-[0-9]{2}/DATE/g; s/\(([0-9]+)s\)/(Ns)/g" >> "$tmp/$name.txt"
     done
     if [ "$bless" = "--bless" ]; then
         cp "$tmp/$name.txt" "$dir/expected.txt"

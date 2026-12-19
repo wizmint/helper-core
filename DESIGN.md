@@ -293,8 +293,8 @@ It has three modes:
 
 - **`chat`** (`make chat`): talk to a real model through llama.cpp, with the clock and the calculator as tools.
   Replies show as they are generated: the shell displays the text so far, and the core still decides on the finished
-  reply alone. Ctrl-C stops a reply (a second one quits, and what was typed meanwhile is dropped); `/quit`, `exit`, an empty
-  line or Ctrl-D quits. `--log` records the session for `replay`; `--think` lets reasoning models reason. Commands:
+  reply alone. Ctrl-C stops a reply (and what was typed meanwhile is dropped), or at the prompt clears the line; it never quits,
+  and an empty line does nothing. `/quit`, `/exit`, `quit`, `exit` or Ctrl-D quits. `--log` records the session for `replay`; `--think` lets reasoning models reason. Commands:
   `/help`, `/memory`, `/tools`, `/compact`, `/recall`, `/new`, `/forget`, `/remember` (sections 7 and 13 say what
   they do). Later:
   `/feedback <signal>`, `/state` (print the core's state), `/model`.  `--registry FILE` uses another model registry than `registry/models.json` beside the build.
@@ -369,7 +369,8 @@ shows it.
 - `auto`: before the call that would cut, the core asks for a summary of the cut turns and the previous summary, if
   any, so there is only one summary and its size is bounded. That is a `call_model` with `purpose: summary` on role
   `fast` (every role is the one model in version 0), capped at an eighth of what fits, between 64 and 1,024 tokens;
-  the shell shows a note and a token count instead of streaming it. The summary is sent appended to the system prompt,
+  the core shows `compacting` first, and the chat draws it in yellow as "compacting (5s)…", counting up while the
+  model reads and writes, then "compacted (12s)", instead of streaming the summary. The summary is sent appended to the system prompt,
   as chat templates expect user and assistant turns to alternate; it only changes when the start of the context moves
   anyway. It is saved with `save_summary(run, text, first)`, `first` being the turn it ends before, and comes back with
   `restore`. If the call fails or the model writes nothing, the cut turns are dropped as with `off`, the earlier summary

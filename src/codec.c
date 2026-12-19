@@ -733,7 +733,7 @@ static const char *const show_names[] = {
     [SHOW_TEXT] = "text",           [SHOW_TOOL_STARTED] = "tool_started",
     [SHOW_TOOL_DONE] = "tool_done", [SHOW_STOPPED] = "stopped",
     [SHOW_DONE] = "done",           [SHOW_ERROR] = "error",
-    [SHOW_NOTE] = "note",
+    [SHOW_NOTE] = "note",           [SHOW_COMPACTING] = "compacting",
 };
 
 static void write_show(yyjson_mut_doc *d, yyjson_mut_val *o, const effect *e)
@@ -751,7 +751,8 @@ static void write_show(yyjson_mut_doc *d, yyjson_mut_val *o, const effect *e)
     case SHOW_ERROR: add_str(d, o, "reason", e->text); break;
     case SHOW_NOTE: add_str(d, o, "text", e->text); break;
     case SHOW_STOPPED:
-    case SHOW_DONE: break;
+    case SHOW_DONE:
+    case SHOW_COMPACTING: break;
     }
 }
 

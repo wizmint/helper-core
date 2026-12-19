@@ -44,7 +44,7 @@
 # 8000 tokens no longer fit: the first four turns are cut, so they are summarized before the call.
 < {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"third"}],"tokens":1000,"now":2004}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"third"}],"tokens":1000,"now":2004}}
-> {"v":1,"kind":"show","run":"r1","event":"note","text":"summarizing the earlier conversation so that it fits"}
+> {"v":1,"kind":"show","run":"r1","event":"compacting"}
 > {"v":1,"kind":"call_model","id":5,"run":"r1","role":"fast","slot":0,"max_tokens":886,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"purpose":"summary","request":{"system":"You summarize conversations. Write a short summary of the conversation you are given that keeps every fact the user may ask about later: names, numbers, dates, places, decisions, and what was asked and answered. If an earlier summary is given, merge it in. Write only the summary, in plain sentences.","tools":[],"turns":[{"role":"user","parts":[{"type":"text","text":"The conversation:\nUser: My name is Fiona.\nAssistant: Hello, Fiona.\nUser: I live in Leipzig.\nAssistant: A fine city.\n\nWrite the summary now."}]}]}}
 > {"v":1,"kind":"save_turn","run":"r1","seq":4,"turn":{"role":"user","parts":[{"type":"text","text":"third"}],"tokens":1000}}
 < {"v":1,"kind":"model_replied","run":"r1","re":5,"parts":[{"type":"text","text":"Fiona lives in Leipzig."}],"tokens":8,"now":2005}
@@ -59,7 +59,7 @@
 # The next cut fails to summarize: the cut turns are dropped, and the old summary stays.
 < {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"fourth"}],"tokens":6000,"now":2007}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"fourth"}],"tokens":6000,"now":2007}}
-> {"v":1,"kind":"show","run":"r1","event":"note","text":"summarizing the earlier conversation so that it fits"}
+> {"v":1,"kind":"show","run":"r1","event":"compacting"}
 > {"v":1,"kind":"call_model","id":7,"run":"r1","role":"fast","slot":0,"max_tokens":884,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"purpose":"summary","request":{"system":"You summarize conversations. Write a short summary of the conversation you are given that keeps every fact the user may ask about later: names, numbers, dates, places, decisions, and what was asked and answered. If an earlier summary is given, merge it in. Write only the summary, in plain sentences.","tools":[],"turns":[{"role":"user","parts":[{"type":"text","text":"An earlier summary:\nFiona lives in Leipzig.\n\nThe conversation to add:\nUser: third\nAssistant: three\n\nWrite the summary now."}]}]}}
 > {"v":1,"kind":"save_turn","run":"r1","seq":6,"turn":{"role":"user","parts":[{"type":"text","text":"fourth"}],"tokens":6000}}
 < {"v":1,"kind":"model_failed","run":"r1","re":7,"reason":"out of memory","now":2008}
@@ -74,7 +74,7 @@
 # A summary with no text counts as failed too.
 < {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"fifth"}],"tokens":3000,"now":2010}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"fifth"}],"tokens":3000,"now":2010}}
-> {"v":1,"kind":"show","run":"r1","event":"note","text":"summarizing the earlier conversation so that it fits"}
+> {"v":1,"kind":"show","run":"r1","event":"compacting"}
 > {"v":1,"kind":"call_model","id":9,"run":"r1","role":"fast","slot":0,"max_tokens":884,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"purpose":"summary","request":{"system":"You summarize conversations. Write a short summary of the conversation you are given that keeps every fact the user may ask about later: names, numbers, dates, places, decisions, and what was asked and answered. If an earlier summary is given, merge it in. Write only the summary, in plain sentences.","tools":[],"turns":[{"role":"user","parts":[{"type":"text","text":"An earlier summary:\nFiona lives in Leipzig.\n\nThe conversation to add:\nUser: fourth\nAssistant: four\n\nWrite the summary now."}]}]}}
 > {"v":1,"kind":"save_turn","run":"r1","seq":8,"turn":{"role":"user","parts":[{"type":"text","text":"fifth"}],"tokens":3000}}
 < {"v":1,"kind":"model_replied","run":"r1","re":9,"parts":[{"type":"text","text":"  "}],"tokens":1,"now":2011}
@@ -89,7 +89,7 @@
 # Stopping while it summarizes stops the turn.
 < {"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"sixth"}],"tokens":6000,"now":2013}
 > {"v":1,"kind":"append_log","message":{"v":1,"kind":"user_said","run":"r1","parts":[{"type":"text","text":"sixth"}],"tokens":6000,"now":2013}}
-> {"v":1,"kind":"show","run":"r1","event":"note","text":"summarizing the earlier conversation so that it fits"}
+> {"v":1,"kind":"show","run":"r1","event":"compacting"}
 > {"v":1,"kind":"call_model","id":11,"run":"r1","role":"fast","slot":0,"max_tokens":884,"sampling":{"temperature":0.8,"top_p":0.95,"top_k":40,"min_p":0.05,"presence_penalty":0.0},"purpose":"summary","request":{"system":"You summarize conversations. Write a short summary of the conversation you are given that keeps every fact the user may ask about later: names, numbers, dates, places, decisions, and what was asked and answered. If an earlier summary is given, merge it in. Write only the summary, in plain sentences.","tools":[],"turns":[{"role":"user","parts":[{"type":"text","text":"An earlier summary:\nFiona lives in Leipzig.\n\nThe conversation to add:\nUser: fifth\nAssistant: five\n\nWrite the summary now."}]}]}}
 > {"v":1,"kind":"save_turn","run":"r1","seq":10,"turn":{"role":"user","parts":[{"type":"text","text":"sixth"}],"tokens":6000}}
 < {"v":1,"kind":"stop","run":"r1","now":2014}

@@ -74,17 +74,6 @@ void platform_on_interrupt(void (*handler)(void))
     SetConsoleCtrlHandler(on_control, TRUE);
 }
 
-void platform_write_now(const char *text, size_t n)
-{
-    DWORD written;
-    WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text, (DWORD)n, &written, NULL);
-}
-
-_Noreturn void platform_quit_now(int status)
-{
-    ExitProcess((UINT)status);
-}
-
 struct platform_dir {
     HANDLE find;
     WIN32_FIND_DATAA data;

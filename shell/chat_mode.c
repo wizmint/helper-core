@@ -19,16 +19,14 @@
 #include "tools.h"
 #include "yyjson.h"
 
-static volatile sig_atomic_t interrupted, generating;
+static volatile sig_atomic_t interrupted, generating, at_prompt;
 
 static void on_interrupt(void)
 {
-    if (!generating || interrupted) {
-        if (colored)
-            platform_write_now("\033[0m\n", 5);
-        platform_quit_now(130);
-    }
-    interrupted = 1;
+    if (generating)
+        interrupted = 1;
+    else
+        at_prompt = 1;
 }
 
 static void buf_add(text_buf *b, const char *text)
@@ -210,14 +208,21 @@ static void end_reasoning(shell *sh)
     fputs(PLAIN, stdout);
 }
 
+static void compacting(shell *sh)
+{
+    fprintf(stderr, "\r  %scompacting (%lds)…%s", COMMAND, (long)(time(NULL) - sh->compact_start), PLAIN);
+    sh->counting = 1;
+}
+
 static void progress(void *ctx, const char *reasoning, const char *text, int tokens)
 {
     shell *sh = ctx;
     if (sh->quiet) {
-        fprintf(stderr, "\r  %s… %d tokens%s", NOTE, tokens, PLAIN);
-        sh->counting = 1;
+        compacting(sh);
         return;
     }
+    if (tokens == 0)
+        return;
     if (*reasoning == '\0' && *text == '\0') {
         if (sh->streamed_reasoning.n == 0 && sh->streamed_text.n == 0) {
             fprintf(stderr, "\r  %s… %d tokens%s", NOTE, tokens, PLAIN);
@@ -255,6 +260,7 @@ static void call(shell *sh, yyjson_val *effect)
     generate_status status = GENERATE_FAILED;
     sh->streamed_reasoning.n = sh->streamed_text.n = 0;
     sh->quiet = strcmp(str_of(effect, "purpose"), "summary") == 0;
+    int summary = sh->quiet;
     if (sh->model == NULL)
         snprintf(err, sizeof err, "no model is loaded");
     else if (request != NULL) {
@@ -274,6 +280,8 @@ static void call(shell *sh, yyjson_val *effect)
     markup_end(&sh->reply_marks, &REPLY_STYLE, stdout);
     if (sh->streamed_reasoning.n > 0 || sh->streamed_text.n > 0)
         printf("\n");
+    if (summary && status == GENERATE_DONE)
+        printf("  %scompacted (%lds)%s\n", COMMAND, (long)(time(NULL) - sh->compact_start), PLAIN);
 
     yyjson_mut_val *root;
     yyjson_mut_doc *d;
@@ -392,6 +400,9 @@ static void show(shell *sh, yyjson_val *effect)
         printf("! %s\n", str_of(effect, "reason"));
     } else if (strcmp(event, "note") == 0) {
         printf("%s%s%s\n", NOTE, str_of(effect, "text"), PLAIN);
+    } else if (strcmp(event, "compacting") == 0) {
+        sh->compact_start = time(NULL);
+        compacting(sh);
     }
 }
 
@@ -514,15 +525,24 @@ int chat_main(helper_core *core, const char *models_dir, const char *registry_pa
         sh.stopped = 0;
         printf("\n%s›%s %s", BOLD, PLAIN, YOU);
         fflush(stdout);
+        at_prompt = 0;
         char *got = fgets(line, sizeof line, stdin);
         printf("%s", PLAIN);
+        if (got == NULL && at_prompt) {
+            clearerr(stdin);
+            putchar('\n');
+            continue;
+        }
         if (got == NULL)
             break;
         size_t n = strlen(line);
         while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
             line[--n] = '\0';
-        if (n == 0)
-            break;
+        if (n == 0) {
+            if (sh.help_rows > 0)
+                sh.help_rows += prompt_rows("") + 1;
+            continue;
+        }
         erase_above(sh.help_rows, line);
         sh.help_rows = 0;
         if (is_quit(line))

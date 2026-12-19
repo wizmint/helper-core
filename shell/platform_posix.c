@@ -78,16 +78,6 @@ void platform_on_interrupt(void (*handler)(void))
     sigaction(SIGINT, &sa, NULL);
 }
 
-void platform_write_now(const char *text, size_t n)
-{
-    (void)!write(STDOUT_FILENO, text, n);
-}
-
-_Noreturn void platform_quit_now(int status)
-{
-    _Exit(status);
-}
-
 struct platform_dir {
     DIR *dir;
 };

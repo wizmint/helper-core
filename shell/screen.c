@@ -10,7 +10,6 @@ markup_style REPLY_STYLE = { .bold = "" }, REASONING_STYLE = { .bold = "" };
 #define RULE "────────────────────────────────────────"
 
 const char *YOU = "", *COMMAND = "", *REASONING = "", *NOTE = "", *BOLD = "", *PLAIN = "";
-volatile sig_atomic_t colored;
 static int clearable;
 
 void use_colors(void)
@@ -61,7 +60,6 @@ void use_colors(void)
     NOTE = "\033[2m";
     BOLD = "\033[1m";
     PLAIN = "\033[0m";
-    colored = 1;
 }
 
 int help_entry(const char *name, const char *text)

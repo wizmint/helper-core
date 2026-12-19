@@ -586,7 +586,7 @@ static void summarize(step *st, run *r, const turn *from)
     *t = (turn){ .kind = TURN_USER, .content = { at, 1 }, .tokens = -1 };
     r->phase = RUN_SUMMARIZING;
     r->summary_effect = new_id(st);
-    show(st, r->id, SHOW_NOTE, STR("summarizing the earlier conversation so that it fits"));
+    show(st, r->id, SHOW_COMPACTING, (str){ NULL, 0 });
     effect *e = emit(st, EFFECT_CALL_MODEL, r->id);
     e->id = r->summary_effect;
     e->first = e->last = t;

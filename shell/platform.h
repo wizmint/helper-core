@@ -19,10 +19,6 @@ void platform_drop_typed_ahead(void);
 
 void platform_on_interrupt(void (*handler)(void));
 
-void platform_write_now(const char *text, size_t n);
-
-_Noreturn void platform_quit_now(int status);
-
 typedef struct platform_dir platform_dir;
 platform_dir *platform_dir_open(const char *path);
 const char *platform_dir_next(platform_dir *d);

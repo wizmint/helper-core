@@ -268,7 +268,7 @@ static common_chat_templates_inputs read_request(yyjson_val *req, bool think)
 enum { RAN = 0, HALTED = 1, BROKE = -1 };
 
 static int feed(helper_model *m, llama_batch_ext *batch, const llama_token *tokens, size_t n,
-                volatile sig_atomic_t *stop)
+                volatile sig_atomic_t *stop, generate_progress progress = nullptr, void *pctx = nullptr)
 {
     size_t step = llama_n_batch(m->ctx);
     for (size_t i = 0; i < n; i += step) {
@@ -287,6 +287,8 @@ static int feed(helper_model *m, llama_batch_ext *batch, const llama_token *toke
         m->cached.insert(m->cached.end(), tokens + i, tokens + i + k);
         if (*stop)
             return HALTED;
+        if (progress != nullptr)
+            progress(pctx, "", "", 0);
     }
     return RAN;
 }
@@ -381,7 +383,7 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         m->cached.resize(keep);
 
         batch = llama_batch_ext_init(m->ctx);
-        int fed = feed(m, batch, tokens.data() + keep, tokens.size() - keep, stop);
+        int fed = feed(m, batch, tokens.data() + keep, tokens.size() - keep, stop, progress, pctx);
         if (fed == BROKE)
             throw std::runtime_error("llama.cpp could not process the prompt");
 

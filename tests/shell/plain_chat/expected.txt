@@ -2,7 +2,7 @@
 [2mready: fake. Ctrl-C stops a reply; [33m/help[0m[2m lists the commands.[0m
 
 [1m›[0m [38;5;75m[0m[33m/compact [off/auto][0m  [33mAuto compact old memory; off drops.[0m
-[33m/exit[0m                [33mAlso /quit, quit, exit & control-c.[0m
+[33m/exit[0m                [33mAlso /quit, quit and exit.[0m
 [33m/forget[0m              [33mForget past turns up to this point.[0m
 [33m/memory [n/auto][0m     [33mRemember n turns; 'auto' sends all.[0m
 [33m/new[0m                 [33mDelete current chat and start over.[0m

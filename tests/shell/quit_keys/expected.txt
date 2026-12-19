@@ -2,7 +2,15 @@
 [2mready: fake. Ctrl-C stops a reply; [33m/help[0m[2m lists the commands.[0m
 
 [1m›[0m [38;5;75m[0m[fake] call: 1 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
-A long [1;97mreply[22;39m [0m
+A long [1;97mreply[22;39m 
+[2m(stopped)[0m
+
+[1m›[0m [38;5;75m[0m
+[1m›[0m [38;5;75m[0m
+[1m›[0m [38;5;75m[0m[fake] call: 3 turns, 2 tools, think 0, max_tokens 1024, sampling 0.8 0.95 40 0.05 0
+Still here.
+
+[1m›[0m [38;5;75m[0m
 --- stderr
---- exit 130
+--- exit 0
 --- conversation kept

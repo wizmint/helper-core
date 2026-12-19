@@ -302,6 +302,7 @@ typedef enum {
     SHOW_DONE,
     SHOW_ERROR,
     SHOW_NOTE,
+    SHOW_COMPACTING,
 } show_event;
 
 typedef struct {
