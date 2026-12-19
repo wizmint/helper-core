@@ -27,7 +27,7 @@ static yyjson_doc *read_fake(const char *path)
         }
         size_t got = fread(text + n, 1, cap - n, f);
         n += got;
-        if (got == 0)
+        if (got == 0 || feof(f) || ferror(f))
             break;
     }
     fclose(f);
@@ -54,8 +54,9 @@ int model_inspect(const char *path, model_info *out)
     out->bytes = yyjson_get_uint(yyjson_obj_get(root, "bytes"));
     out->ctx_max = (long)yyjson_get_int(yyjson_obj_get(root, "ctx_max"));
     const char *kind = yyjson_get_str(yyjson_obj_get(root, "kind"));
-    out->kind = kind == NULL || strcmp(kind, "chat") == 0 ? "chat" : strcmp(kind, "embedding") == 0 ? "embedding"
-                                                                                                    : "projector";
+    out->kind = kind == NULL || strcmp(kind, "chat") == 0 ? "chat"
+                : strcmp(kind, "embedding") == 0          ? "embedding"
+                                                          : "projector";
     yyjson_val *id = yyjson_obj_get(root, "identity");
     copy_str(id, "basename", out->basename, sizeof out->basename);
     copy_str(id, "size_label", out->size_label, sizeof out->size_label);
@@ -107,12 +108,12 @@ void model_clear_cache(helper_model *m)
     printf("[fake] cache cleared\n");
 }
 
-static int stream(yyjson_val *reply, const char *key, int reasoning, size_t *shown, size_t interrupt_after,
-                  int presses, volatile sig_atomic_t *stop, generate_progress progress, void *ctx, int *tokens)
+static int stream(yyjson_val *reply, const char *key, int reasoning, size_t *shown, size_t interrupt_after, int presses,
+                  const volatile sig_atomic_t *stop, generate_progress progress, void *ctx, int *tokens)
 {
     size_t i, max;
     yyjson_val *piece;
-    yyjson_arr_foreach(yyjson_obj_get(reply, key), i, max, piece) {
+    yyjson_arr_foreach (yyjson_obj_get(reply, key), i, max, piece) {
         if (*stop)
             return 0;
         const char *s = yyjson_get_str(piece);
@@ -131,7 +132,7 @@ static void joined(yyjson_mut_doc *d, yyjson_mut_val *parts, yyjson_val *reply, 
     size_t i, max, n = 0;
     yyjson_val *piece;
     char *text = calloc(1, 1);
-    yyjson_arr_foreach(yyjson_obj_get(reply, key), i, max, piece) {
+    yyjson_arr_foreach (yyjson_obj_get(reply, key), i, max, piece) {
         const char *s = yyjson_get_str(piece);
         size_t len = strlen(s);
         char *bigger = realloc(text, n + len + 1);
@@ -173,8 +174,8 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
         return GENERATE_FAILED;
     }
     size_t shown = 0, interrupt_after = (size_t)yyjson_get_uint(yyjson_obj_get(r, "interrupt_after"));
-    int tokens = 0, presses = yyjson_is_int(yyjson_obj_get(r, "interrupts"))
-                                  ? (int)yyjson_get_int(yyjson_obj_get(r, "interrupts")) : 1;
+    int tokens = 0,
+        presses = yyjson_is_int(yyjson_obj_get(r, "interrupts")) ? yyjson_get_int(yyjson_obj_get(r, "interrupts")) : 1;
     if (!stream(r, "reasoning", think, &shown, interrupt_after, presses, stop, progress, ctx, &tokens)
         || !stream(r, "text", 0, &shown, interrupt_after, presses, stop, progress, ctx, &tokens))
         return GENERATE_STOPPED;
@@ -189,7 +190,7 @@ generate_status model_generate(helper_model *m, const char *request_json, int ma
     yyjson_mut_val *calls = yyjson_mut_obj_add_arr(d, root, "tool_calls");
     size_t i, max;
     yyjson_val *c;
-    yyjson_arr_foreach(yyjson_obj_get(r, "tool_calls"), i, max, c) {
+    yyjson_arr_foreach (yyjson_obj_get(r, "tool_calls"), i, max, c) {
         yyjson_mut_val *o = yyjson_mut_arr_add_obj(d, calls);
         char id[32];
         snprintf(id, sizeof id, "call_%zu_%zu", m->next, i);

@@ -14,14 +14,14 @@ static int usage(void)
 {
     fputs(
 #ifdef HELPER_CHAT
-          "usage: helper chat [--config FILE] [--models DIR] [--registry FILE] [--settings FILE] [--log FILE]\n"
-          "                   [--think]\n"
-          "       helper drive [--config FILE] [--log FILE] [--compact]\n"
+        "usage: helper chat [--config FILE] [--models DIR] [--registry FILE] [--settings FILE] [--log FILE]\n"
+        "                   [--think]\n"
+        "       helper drive [--config FILE] [--log FILE] [--compact]\n"
 #else
-          "usage: helper drive [--config FILE] [--log FILE] [--compact]\n"
+        "usage: helper drive [--config FILE] [--log FILE] [--compact]\n"
 #endif
-          "       helper replay [--config FILE] LOG\n",
-          stderr);
+        "       helper replay [--config FILE] LOG\n",
+        stderr);
     return 2;
 }
 
@@ -95,7 +95,7 @@ static int show_effects(const char *result, int replaying, FILE *log)
     }
     size_t i, max;
     yyjson_val *effect;
-    yyjson_arr_foreach(arr, i, max, effect) {
+    yyjson_arr_foreach (arr, i, max, effect) {
         int logging = is_kind(effect, "append_log");
         if (logging && log != NULL) {
             char *message = yyjson_val_write(yyjson_obj_get(effect, "message"), 0, NULL);
@@ -155,7 +155,9 @@ int main(int argc, char **argv)
         return usage();
 
     char *config = NULL;
-    if (config_path != NULL && (config = read_file(config_path)) == NULL) {
+    if (config_path != NULL)
+        config = read_file(config_path);
+    if (config_path != NULL && config == NULL) {
         fprintf(stderr, "helper: cannot read %s\n", config_path);
         return 1;
     }
@@ -166,14 +168,20 @@ int main(int argc, char **argv)
         fprintf(stderr, "helper: the configuration was refused: %s\n", why);
         return 1;
     }
-    FILE *in = stdin, *log = NULL;
-    if (replaying && (in = fopen(replay_path, "rb")) == NULL) {
+    FILE *replay = NULL, *log = NULL;
+    if (replaying)
+        replay = fopen(replay_path, "rb");
+    if (replaying && replay == NULL) {
         fprintf(stderr, "helper: cannot read %s\n", replay_path);
         helper_core_free(core);
         return 1;
     }
-    if (log_path != NULL && (log = fopen(log_path, "ab")) == NULL) {
+    if (log_path != NULL)
+        log = fopen(log_path, "ab");
+    if (log_path != NULL && log == NULL) {
         fprintf(stderr, "helper: cannot write %s\n", log_path);
+        if (replay != NULL)
+            fclose(replay);
         helper_core_free(core);
         return 1;
     }
@@ -193,6 +201,8 @@ int main(int argc, char **argv)
         int status = chat_main(core, models_dir, registry_path, settings_path, log, think);
         if (log != NULL)
             fclose(log);
+        if (replay != NULL)
+            fclose(replay);
         helper_core_free(core);
         return status;
     }
@@ -204,6 +214,7 @@ int main(int argc, char **argv)
     int ok = 1;
     char *line = NULL;
     size_t cap = 0;
+    FILE *in = replay != NULL ? replay : stdin;
     while (ok && read_line(in, &line, &cap)) {
         if (line[0] == '\0')
             continue;
@@ -229,8 +240,8 @@ int main(int argc, char **argv)
     free(line);
     if (log != NULL)
         fclose(log);
-    if (in != stdin)
-        fclose(in);
+    if (replay != NULL)
+        fclose(replay);
     helper_core_free(core);
     return ok ? 0 : 1;
 }

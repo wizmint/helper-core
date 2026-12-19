@@ -42,8 +42,7 @@ helper_core *helper_core_new(const char *config_json, const char **why)
     arena scratch;
     arena_init(&scratch, grow, release, NULL, BLOCK);
     profile p;
-    bool ok = config_json != NULL
-           && decode_config(&c->keep, &scratch, config_json, strlen(config_json), &p, &reason);
+    bool ok = config_json != NULL && decode_config(&c->keep, &scratch, config_json, strlen(config_json), &p, &reason);
     arena_reset(&scratch);
     if (!ok) {
         arena_reset(&c->keep);
@@ -90,11 +89,11 @@ static str joined(arena *a, const char *first, const char *second)
 static str decode_error(arena *a, decode_status status, const char *why)
 {
     switch (status) {
-    case NOT_JSON:      return STR("the message is not a JSON object");
+    case NOT_JSON: return STR("the message is not a JSON object");
     case WRONG_VERSION: return STR("the message's version is not 1");
-    case UNKNOWN_KIND:  return STR("the message's kind is unknown");
-    case BAD_FIELD:     return joined(a, "the message has a missing or wrong field: ", why);
-    case DECODED:       break;
+    case UNKNOWN_KIND: return STR("the message's kind is unknown");
+    case BAD_FIELD: return joined(a, "the message has a missing or wrong field: ", why);
+    case DECODED: break;
     }
     return STR("the message could not be read");
 }
@@ -118,9 +117,8 @@ char *helper_core_send(helper_core *c, const char *message_json)
     if (fx != NULL && next != NULL) {
         message m;
         const char *why = "";
-        decode_status status = message_json != NULL
-            ? decode_message(&scratch, message_json, strlen(message_json), &m, &why)
-            : NOT_JSON;
+        decode_status status =
+            message_json != NULL ? decode_message(&scratch, message_json, strlen(message_json), &m, &why) : NOT_JSON;
         if (status != DECODED) {
             fx->n = 1;
             fx->at[0] = (effect){ .kind = EFFECT_ERROR, .text = decode_error(&scratch, status, why) };

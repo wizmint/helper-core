@@ -32,6 +32,8 @@ make test       # the sessions in tests/cases, and replaying each one's log
 make check      # the core links against nothing that reaches the outside world
 make sanitize   # the tests under AddressSanitizer and UndefinedBehaviorSanitizer
 make fuzz-run   # libFuzzer on the core for 10 minutes (FUZZ_TIME=seconds); needs LLVM's clang: CC=.../bin/clang
+make lint       # clang-tidy with the rules in .clang-tidy; any finding fails (TIDY=.../bin/clang-tidy)
+make format     # clang-format every file to .clang-format; make format-check only reports (FORMAT=...)
 ```
 
 `make test` runs 35 recorded sessions: 21 through the core alone (each also with compaction after every message,

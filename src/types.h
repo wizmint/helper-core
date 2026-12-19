@@ -71,7 +71,14 @@ struct turn {
     long tokens;
 };
 
-enum { SAMPLE_TEMPERATURE = 1, SAMPLE_TOP_P = 2, SAMPLE_TOP_K = 4, SAMPLE_MIN_P = 8, SAMPLE_PRESENCE = 16, SAMPLE_ALL = 31 };
+enum {
+    SAMPLE_TEMPERATURE = 1,
+    SAMPLE_TOP_P = 2,
+    SAMPLE_TOP_K = 4,
+    SAMPLE_MIN_P = 8,
+    SAMPLE_PRESENCE = 16,
+    SAMPLE_ALL = 31
+};
 
 typedef struct {
     unsigned given;

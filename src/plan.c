@@ -35,8 +35,8 @@ static long fitting_context(const model_entry *m, uint64_t space, long wanted)
     return 0;
 }
 
-bool plan_model(const hardware *hw, const model_entry *models, size_t nmodels, const bool *failed,
-                long wanted_context, model_plan *out)
+bool plan_model(const hardware *hw, const model_entry *models, size_t nmodels, const bool *failed, long wanted_context,
+                model_plan *out)
 {
     uint64_t space = room(hw);
     bool found = false;
@@ -47,8 +47,8 @@ bool plan_model(const hardware *hw, const model_entry *models, size_t nmodels, c
         if (ctx == 0)
             continue;
         if (!found || models[i].bytes > models[out->index].bytes) {
-            *out = (model_plan){ .index = i, .name = models[i].name, .path = models[i].path, .context = ctx,
-                                 .slots = 1 };
+            *out =
+                (model_plan){ .index = i, .name = models[i].name, .path = models[i].path, .context = ctx, .slots = 1 };
             found = true;
         }
     }

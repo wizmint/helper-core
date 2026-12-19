@@ -1,0 +1,12 @@
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 120
+BreakBeforeBraces: Linux
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: true
+BreakBeforeBinaryOperators: NonAssignment
+Cpp11BracedListStyle: false
+PointerAlignment: Right
+SortIncludes: false
+ForEachMacros: [yyjson_arr_foreach, yyjson_obj_foreach]

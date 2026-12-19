@@ -131,10 +131,11 @@ int command(shell *sh, helper_core *core, char *line)
 {
     int ok = 1;
     if (words_in(line) > 2)
-        printf("%sa command takes at most one word after it; %s/help%s%s lists them%s\n", NOTE, COMMAND, PLAIN,
-               NOTE, PLAIN);
-    else if (words_in(line) == 2 && (names(line, "/help") || names(line, "/new") || names(line, "/forget")
-                                     || names(line, "/remember") || names(line, "/quit") || names(line, "/exit"))) {
+        printf("%sa command takes at most one word after it; %s/help%s%s lists them%s\n", NOTE, COMMAND, PLAIN, NOTE,
+               PLAIN);
+    else if (words_in(line) == 2
+             && (names(line, "/help") || names(line, "/new") || names(line, "/forget") || names(line, "/remember")
+                 || names(line, "/quit") || names(line, "/exit"))) {
         char word[16];
         sscanf(line, " %15s", word);
         printf("%s%s%s%s takes nothing after it%s\n", COMMAND, word, PLAIN, NOTE, PLAIN);

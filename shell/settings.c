@@ -87,7 +87,8 @@ save_result settings_save(const char *path, const char *key, yyjson_val *value)
         yyjson_mut_val *k = yyjson_mut_strcpy(d, key), *v = yyjson_val_mut_copy(d, value);
         size_t n = 0;
         char *text = k != NULL && v != NULL && yyjson_mut_obj_add(root, k, v)
-                         ? yyjson_mut_write(d, YYJSON_WRITE_PRETTY, &n) : NULL;
+                         ? yyjson_mut_write(d, YYJSON_WRITE_PRETTY, &n)
+                         : NULL;
         FILE *f = text != NULL ? fopen(path, "wb") : NULL;
         ok = f != NULL && fwrite(text, 1, n, f) == n && fputc('\n', f) != EOF;
         if (f != NULL && fclose(f) != 0)

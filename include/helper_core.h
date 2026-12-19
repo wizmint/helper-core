@@ -6,13 +6,13 @@ extern "C" {
 #endif
 
 #if defined(_WIN32) && defined(HELPER_CORE_DLL)
-#  ifdef HELPER_CORE_BUILD
-#    define HELPER_CORE_API __declspec(dllexport)
-#  else
-#    define HELPER_CORE_API __declspec(dllimport)
-#  endif
+#ifdef HELPER_CORE_BUILD
+#define HELPER_CORE_API __declspec(dllexport)
 #else
-#  define HELPER_CORE_API
+#define HELPER_CORE_API __declspec(dllimport)
+#endif
+#else
+#define HELPER_CORE_API
 #endif
 
 typedef struct helper_core helper_core;

@@ -70,9 +70,14 @@ static void copy_turns(copier *c, const run *in, run *out)
         turn *nt = alloc(c, 1, sizeof *nt);
         if (nt == NULL)
             return;
-        *nt = (turn){ .prev = NULL, .kind = t->kind, .content = copy_parts(c, t->content),
-                      .calls = copy_calls(c, t->calls), .call_id = text(c, t->call_id), .model = text(c, t->model),
-                      .adapter = text(c, t->adapter), .tokens = t->tokens };
+        *nt = (turn){ .prev = NULL,
+                      .kind = t->kind,
+                      .content = copy_parts(c, t->content),
+                      .calls = copy_calls(c, t->calls),
+                      .call_id = text(c, t->call_id),
+                      .model = text(c, t->model),
+                      .adapter = text(c, t->adapter),
+                      .tokens = t->tokens };
         if (t == in->forgotten)
             out->forgotten = nt;
         if (newer != NULL)

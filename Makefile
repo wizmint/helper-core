@@ -84,4 +84,20 @@ fuzz-run: fuzz
 	./build-fuzz/fuzz_send -max_total_time=$(FUZZ_TIME) -max_len=65536 -dict=fuzz/messages.dict \
 		-artifact_prefix=build-fuzz/crashes/ -print_final_stats=1 build-fuzz/corpus build-fuzz/seeds
 
-.PHONY: all test check sanitize fuzz fuzz-run chat clean shell-test
+TIDY ?= clang-tidy
+FORMAT ?= clang-format
+SDK_PATH := $(shell xcrun --show-sdk-path 2>/dev/null)
+TIDY_FLAGS := -std=c11 -Iinclude -Isrc -Ishell -Ivendor/yyjson -DHELPER_CHAT -DYYJSON_DISABLE_FILE=1 $(if $(SDK_PATH),-isysroot $(SDK_PATH))
+LINT_SRC := $(filter-out shell/platform_windows.c,$(wildcard src/*.c shell/*.c fuzz/*.c))
+FORMAT_SRC := $(wildcard src/*.c src/*.h include/*.h shell/*.c shell/*.h shell/*.cpp fuzz/*.c)
+
+lint:
+	$(TIDY) --quiet $(LINT_SRC) -- $(TIDY_FLAGS)
+
+format:
+	$(FORMAT) -i $(FORMAT_SRC)
+
+format-check:
+	$(FORMAT) --dry-run --Werror $(FORMAT_SRC)
+
+.PHONY: all test check sanitize fuzz fuzz-run chat clean shell-test lint format format-check

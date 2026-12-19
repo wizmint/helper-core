@@ -420,7 +420,9 @@ static void on_user_said(step *st, const message *m)
             return;
         }
         r = &s->runs[s->nruns++];
-        *r = (run){ .id = keep(st, m->run), .parent = keep(st, m->parent), .tools = s->profile.tools,
+        *r = (run){ .id = keep(st, m->run),
+                    .parent = keep(st, m->parent),
+                    .tools = s->profile.tools,
                     .ntools = s->profile.ntools };
     }
     if (r->phase != RUN_IDLE) {
@@ -550,7 +552,10 @@ static long memory_of(str s)
         return -1;
     long n = 0;
     for (size_t i = 0; i < s.n; i++) {
-        if (s.p[i] < '0' || s.p[i] > '9' || (n = n * 10 + (s.p[i] - '0')) > MEMORY_MAX)
+        if (s.p[i] < '0' || s.p[i] > '9')
+            return MEMORY_WRONG;
+        n = n * 10 + (s.p[i] - '0');
+        if (n > MEMORY_MAX)
             return MEMORY_WRONG;
     }
     return s.n > 0 ? n : MEMORY_WRONG;
@@ -596,10 +601,10 @@ static str tools_said(step *st, bool now)
     const profile *p = &st->s->profile;
     if (p->ntools == 0)
         return STR("there are no tools");
-    str out = st->s->tools_off ? (now ? STR("tools are now off; the model will not be offered:")
-                                      : STR("tools are off; the model is not offered:"))
-                               : (now ? STR("tools are now on; the model is offered:")
-                                      : STR("tools are on; the model is offered:"));
+    str out = st->s->tools_off
+                  ? (now ? STR("tools are now off; the model will not be offered:")
+                         : STR("tools are off; the model is not offered:"))
+                  : (now ? STR("tools are now on; the model is offered:") : STR("tools are on; the model is offered:"));
     for (size_t i = 0; i < p->ntools; i++)
         out = said(st, said(st, said(st, said(st, out, STR("\n  ")), p->tools[i].name), STR(": ")),
                    p->tools[i].description);
@@ -651,7 +656,8 @@ static void settings_tools(step *st, str saved)
 static void on_settings(step *st, const message *m)
 {
     if (m->settings_wrong) {
-        show(st, (str){ NULL, 0 }, SHOW_ERROR, STR("the settings file could not be read: the settings are the defaults"));
+        show(st, (str){ NULL, 0 }, SHOW_ERROR,
+             STR("the settings file could not be read: the settings are the defaults"));
         st->s->memory = -1;
         st->s->tools_off = false;
         return;
@@ -870,23 +876,23 @@ bool core_update(const core_state *state, const message *m, core_memory mem, cor
         out->now = m->now;
     emit(&st, EFFECT_APPEND_LOG, (str){ NULL, 0 })->logged = m->logged;
     switch (m->kind) {
-    case MSG_START:         on_start(&st); break;
-    case MSG_HARDWARE:      on_hardware(&st, m); break;
-    case MSG_INVENTORY:     on_inventory(&st, m); break;
-    case MSG_MODEL_LOADED:  on_model_loaded(&st, m); break;
-    case MSG_MODEL_FAILED:  on_model_failed(&st, m); break;
-    case MSG_USER_SAID:     on_user_said(&st, m); break;
+    case MSG_START: on_start(&st); break;
+    case MSG_HARDWARE: on_hardware(&st, m); break;
+    case MSG_INVENTORY: on_inventory(&st, m); break;
+    case MSG_MODEL_LOADED: on_model_loaded(&st, m); break;
+    case MSG_MODEL_FAILED: on_model_failed(&st, m); break;
+    case MSG_USER_SAID: on_user_said(&st, m); break;
     case MSG_MODEL_REPLIED: on_model_replied(&st, m); break;
     case MSG_TOOL_FINISHED: on_tool_finished(&st, m); break;
-    case MSG_STOP:          on_stop(&st, m); break;
-    case MSG_REGISTRY:      on_registry(&st, m); break;
-    case MSG_END_RUN:       on_end_run(&st, m); break;
-    case MSG_MEMORY:        on_memory(&st, m); break;
-    case MSG_FORGET:        on_forget(&st, m); break;
-    case MSG_REMEMBER:      on_remember(&st, m); break;
-    case MSG_SETTINGS:      on_settings(&st, m); break;
-    case MSG_TOOLS:         on_tools(&st, m); break;
-    case MSG_FEEDBACK:      break;
+    case MSG_STOP: on_stop(&st, m); break;
+    case MSG_REGISTRY: on_registry(&st, m); break;
+    case MSG_END_RUN: on_end_run(&st, m); break;
+    case MSG_MEMORY: on_memory(&st, m); break;
+    case MSG_FORGET: on_forget(&st, m); break;
+    case MSG_REMEMBER: on_remember(&st, m); break;
+    case MSG_SETTINGS: on_settings(&st, m); break;
+    case MSG_TOOLS: on_tools(&st, m); break;
+    case MSG_FEEDBACK: break;
     }
     return !st.failed;
 }

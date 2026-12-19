@@ -20,7 +20,7 @@ static bool is_punct(char c)
 static bool is_lead(char c)
 {
     return c == ' ' || c == '\t' || c == '#' || c == '>' || c == '-' || c == '*' || c == '+' || c == '_' || c == '`'
-        || c == '~' || c == '.' || c == ')' || (c >= '0' && c <= '9');
+           || c == '~' || c == '.' || c == ')' || (c >= '0' && c <= '9');
 }
 
 static void put(markup *m, char c, FILE *out)
@@ -45,8 +45,7 @@ static bool italic_on(const markup *m)
     return m->emph_star || m->emph_under;
 }
 
-static void restyle(const markup *m, bool was_bold, bool was_italic, bool was_strike, const markup_style *s,
-                    FILE *out)
+static void restyle(const markup *m, bool was_bold, bool was_italic, bool was_strike, const markup_style *s, FILE *out)
 {
     if (was_bold != bold_on(m))
         fputs(bold_on(m) ? s->bold : s->unbold, out);
@@ -340,8 +339,8 @@ void markup_print(markup *m, const char *text, const markup_style *s, FILE *out)
                 continue;
             }
             if (m->block) {
-                bool fence_so_far = m->nlead < MARKUP_LEAD_MAX - 1
-                                 && (c == m->fence_char || ((c == ' ' || c == '\t') && m->nlead < 3));
+                bool fence_so_far =
+                    m->nlead < MARKUP_LEAD_MAX - 1 && (c == m->fence_char || ((c == ' ' || c == '\t') && m->nlead < 3));
                 for (int i = 0; fence_so_far && i < m->nlead; i++)
                     if (m->lead[i] != m->fence_char && m->lead[i] != ' ' && m->lead[i] != '\t')
                         fence_so_far = false;
@@ -376,7 +375,7 @@ void markup_print(markup *m, const char *text, const markup_style *s, FILE *out)
 bool markup_pending(const markup *m)
 {
     return m->held != 0 || m->escape || m->nlead > 0 || m->heading > 0 || m->fence_line || m->block_line || m->block
-        || m->code || bold_on(m) || italic_on(m) || m->strike;
+           || m->code || bold_on(m) || italic_on(m) || m->strike;
 }
 
 void markup_end(markup *m, const markup_style *s, FILE *out)

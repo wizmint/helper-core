@@ -43,10 +43,8 @@ static uint64_t gguf_number(const gguf_context *g, const std::string &key)
     if (id < 0)
         return 0;
     switch (gguf_get_kv_type(g, id)) {
-    case GGUF_TYPE_UINT32:
-        return gguf_get_val_u32(g, id);
-    case GGUF_TYPE_INT32:
-        return gguf_get_val_i32(g, id) > 0 ? (uint64_t)gguf_get_val_i32(g, id) : 0;
+    case GGUF_TYPE_UINT32: return gguf_get_val_u32(g, id);
+    case GGUF_TYPE_INT32: return gguf_get_val_i32(g, id) > 0 ? (uint64_t)gguf_get_val_i32(g, id) : 0;
     case GGUF_TYPE_ARRAY: {
         gguf_type t = gguf_get_arr_type(g, id);
         if (t != GGUF_TYPE_UINT32 && t != GGUF_TYPE_INT32)
@@ -58,8 +56,7 @@ static uint64_t gguf_number(const gguf_context *g, const std::string &key)
                 largest = values[i];
         return largest;
     }
-    default:
-        return 0;
+    default: return 0;
     }
 }
 
@@ -71,9 +68,9 @@ static bool gguf_real(const gguf_context *g, const char *key, double *out)
     switch (gguf_get_kv_type(g, id)) {
     case GGUF_TYPE_FLOAT32: *out = gguf_get_val_f32(g, id); return true;
     case GGUF_TYPE_FLOAT64: *out = gguf_get_val_f64(g, id); return true;
-    case GGUF_TYPE_UINT32:  *out = gguf_get_val_u32(g, id); return true;
-    case GGUF_TYPE_INT32:   *out = gguf_get_val_i32(g, id); return true;
-    default:                return false;
+    case GGUF_TYPE_UINT32: *out = gguf_get_val_u32(g, id); return true;
+    case GGUF_TYPE_INT32: *out = gguf_get_val_i32(g, id); return true;
+    default: return false;
     }
 }
 
@@ -84,7 +81,7 @@ int model_inspect(const char *path, model_info *out)
     if (stat(path, &st) != 0)
         return 0;
     out->bytes = (uint64_t)st.st_size;
-    gguf_init_params params = {   true,   nullptr };
+    gguf_init_params params = { true, nullptr };
     gguf_context *g = gguf_init_from_file(path, params);
     if (g == nullptr)
         return 0;
@@ -103,8 +100,9 @@ int model_inspect(const char *path, model_info *out)
         value_len = key_len;
     out->kv_per_token = layers * kv_heads * (key_len + value_len) * 2;
     out->ctx_max = (long)gguf_number(g, arch + ".context_length");
-    out->kind = arch.empty() || arch == "clip" ? "projector"
-              : gguf_find_key(g, (arch + ".pooling_type").c_str()) >= 0 ? "embedding" : "chat";
+    out->kind = arch.empty() || arch == "clip"                            ? "projector"
+                : gguf_find_key(g, (arch + ".pooling_type").c_str()) >= 0 ? "embedding"
+                                                                          : "chat";
     auto text = [&](const char *key, char *into, size_t size) {
         int64_t id = gguf_find_key(g, key);
         if (id >= 0 && gguf_get_kv_type(g, id) == GGUF_TYPE_STRING)
@@ -208,7 +206,7 @@ static std::string parts_text(yyjson_val *parts, const char *type)
     std::string out;
     size_t i, max;
     yyjson_val *p;
-    yyjson_arr_foreach(parts, i, max, p) {
+    yyjson_arr_foreach (parts, i, max, p) {
         if (text_of(yyjson_obj_get(p, "type")) != type)
             continue;
         if (!out.empty())
@@ -231,7 +229,7 @@ static common_chat_templates_inputs read_request(yyjson_val *req, bool think)
     std::map<std::string, std::string> call_names;
     size_t i, max;
     yyjson_val *t;
-    yyjson_arr_foreach(yyjson_obj_get(req, "turns"), i, max, t) {
+    yyjson_arr_foreach (yyjson_obj_get(req, "turns"), i, max, t) {
         common_chat_msg msg;
         msg.role = text_of(yyjson_obj_get(t, "role"));
         yyjson_val *parts = yyjson_obj_get(t, "parts");
@@ -240,7 +238,7 @@ static common_chat_templates_inputs read_request(yyjson_val *req, bool think)
             msg.reasoning_content = parts_text(parts, "reasoning");
             size_t j, jmax;
             yyjson_val *c;
-            yyjson_arr_foreach(yyjson_obj_get(t, "tool_calls"), j, jmax, c) {
+            yyjson_arr_foreach (yyjson_obj_get(t, "tool_calls"), j, jmax, c) {
                 common_chat_tool_call call;
                 call.id = text_of(yyjson_obj_get(c, "id"));
                 call.name = text_of(yyjson_obj_get(c, "name"));
@@ -254,7 +252,7 @@ static common_chat_templates_inputs read_request(yyjson_val *req, bool think)
         }
         inputs.messages.push_back(msg);
     }
-    yyjson_arr_foreach(yyjson_obj_get(req, "tools"), i, max, t) {
+    yyjson_arr_foreach (yyjson_obj_get(req, "tools"), i, max, t) {
         common_chat_tool tool;
         tool.name = text_of(yyjson_obj_get(t, "name"));
         tool.description = text_of(yyjson_obj_get(t, "description"));

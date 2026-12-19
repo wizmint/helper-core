@@ -132,10 +132,10 @@ static bool get_sampling(reader *r, yyjson_val *obj, const char *key, sampling *
         return fail(r, key);
     double top_k = 0;
     bool ok = get_setting(r, v, "temperature", 0, 5, SAMPLE_TEMPERATURE, out, &out->temperature)
-           && get_setting(r, v, "top_p", 0, 1, SAMPLE_TOP_P, out, &out->top_p)
-           && get_setting(r, v, "top_k", 0, 1000, SAMPLE_TOP_K, out, &top_k)
-           && get_setting(r, v, "min_p", 0, 1, SAMPLE_MIN_P, out, &out->min_p)
-           && get_setting(r, v, "presence_penalty", -2, 2, SAMPLE_PRESENCE, out, &out->presence_penalty);
+              && get_setting(r, v, "top_p", 0, 1, SAMPLE_TOP_P, out, &out->top_p)
+              && get_setting(r, v, "top_k", 0, 1000, SAMPLE_TOP_K, out, &top_k)
+              && get_setting(r, v, "min_p", 0, 1, SAMPLE_MIN_P, out, &out->min_p)
+              && get_setting(r, v, "presence_penalty", -2, 2, SAMPLE_PRESENCE, out, &out->presence_penalty);
     if (ok && (out->given & SAMPLE_TOP_K) && top_k != (double)(long)top_k)
         return fail(r, "top_k");
     out->top_k = (long)top_k;
@@ -179,7 +179,7 @@ static bool get_parts(reader *r, yyjson_val *obj, parts *out)
         return fail(r, "parts");
     size_t i, max;
     yyjson_val *v;
-    yyjson_arr_foreach(arr, i, max, v) {
+    yyjson_arr_foreach (arr, i, max, v) {
         str type;
         if (!yyjson_is_obj(v) || !get_str(r, v, "type", true, &type))
             return fail(r, "parts");
@@ -210,8 +210,8 @@ static bool get_args(reader *r, yyjson_val *call, tool_call *c)
         return write_json(r, v, &c->args) || fail(r, "args");
     }
     if (yyjson_is_str(v)) {
-        yyjson_doc *doc = yyjson_read_opts((char *)yyjson_get_str(v), yyjson_get_len(v), YYJSON_READ_NOFLAG,
-                                           &r->alc, NULL);
+        yyjson_doc *doc =
+            yyjson_read_opts((char *)yyjson_get_str(v), yyjson_get_len(v), YYJSON_READ_NOFLAG, &r->alc, NULL);
         if (doc != NULL && yyjson_is_obj(yyjson_doc_get_root(doc))) {
             c->args_ok = true;
             return write_json(r, yyjson_doc_get_root(doc), &c->args) || fail(r, "args");
@@ -234,7 +234,7 @@ static bool get_calls(reader *r, yyjson_val *obj, tool_calls *out)
         return fail(r, "tool_calls");
     size_t i, max;
     yyjson_val *v;
-    yyjson_arr_foreach(arr, i, max, v) {
+    yyjson_arr_foreach (arr, i, max, v) {
         if (!yyjson_is_obj(v) || !get_str(r, v, "id", false, &at[i].id) || !get_str(r, v, "name", true, &at[i].name)
             || !get_args(r, v, &at[i]))
             return fail(r, "tool_calls");
@@ -250,7 +250,7 @@ static bool get_identity(reader *r, yyjson_val *obj, model_identity *out)
     if (v == NULL)
         return true;
     return (yyjson_is_obj(v) || fail(r, "identity")) && get_str(r, v, "basename", false, &out->basename)
-        && get_str(r, v, "size_label", false, &out->size_label) && get_str(r, v, "finetune", false, &out->finetune);
+           && get_str(r, v, "size_label", false, &out->size_label) && get_str(r, v, "finetune", false, &out->finetune);
 }
 
 static bool get_kind(reader *r, yyjson_val *obj, bool *cannot_chat)
@@ -279,7 +279,7 @@ static bool get_registry(reader *r, yyjson_val *obj, message *m)
         return fail(r, "models");
     size_t i, max;
     yyjson_val *v;
-    yyjson_arr_foreach(arr, i, max, v) {
+    yyjson_arr_foreach (arr, i, max, v) {
         if (i == count)
             break;
         if (!yyjson_is_obj(v) || !get_identity(r, v, &at[i].identity) || at[i].identity.basename.n == 0
@@ -309,13 +309,14 @@ static bool get_models(reader *r, yyjson_val *obj, message *m)
         return fail(r, "models");
     size_t i, max;
     yyjson_val *v;
-    yyjson_arr_foreach(arr, i, max, v) {
+    yyjson_arr_foreach (arr, i, max, v) {
         if (i == count)
             break;
         if (!yyjson_is_obj(v) || !get_str(r, v, "name", true, &at[i].name) || !get_str(r, v, "path", true, &at[i].path)
             || !get_identity(r, v, &at[i].identity) || !get_kind(r, v, &at[i].cannot_chat)
             || !get_u64(r, v, "bytes", true, &at[i].bytes) || !get_long(r, v, "ctx_max", 0, 0, &at[i].ctx_max)
-            || !get_u64(r, v, "kv_per_token", false, &at[i].kv_per_token) || !get_sampling(r, v, "sampling", &at[i].sampling)
+            || !get_u64(r, v, "kv_per_token", false, &at[i].kv_per_token)
+            || !get_sampling(r, v, "sampling", &at[i].sampling)
             || !get_sampling(r, v, "sampling_local", &at[i].sampling_local)
             || !get_sampling(r, v, "sampling_local_thinking", &at[i].sampling_local_thinking))
             return fail(r, "models");
@@ -375,37 +376,32 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
 {
     str ignored;
     switch (m->kind) {
-    case MSG_START:
-        return true;
+    case MSG_START: return true;
     case MSG_HARDWARE:
         return get_u64(r, root, "re", true, &m->re) && get_u64(r, root, "ram", true, &m->hw.ram)
-            && get_u64(r, root, "gpu", false, &m->hw.gpu);
-    case MSG_INVENTORY:
-        return get_u64(r, root, "re", true, &m->re) && get_models(r, root, m);
-    case MSG_MODEL_LOADED:
-        return get_u64(r, root, "re", true, &m->re);
+               && get_u64(r, root, "gpu", false, &m->hw.gpu);
+    case MSG_INVENTORY: return get_u64(r, root, "re", true, &m->re) && get_models(r, root, m);
+    case MSG_MODEL_LOADED: return get_u64(r, root, "re", true, &m->re);
     case MSG_MODEL_FAILED:
         return get_u64(r, root, "re", true, &m->re) && get_str(r, root, "reason", false, &m->reason)
-            && get_str(r, root, "run", false, &m->run);
+               && get_str(r, root, "run", false, &m->run);
     case MSG_USER_SAID:
         return get_str(r, root, "run", true, &m->run) && get_str(r, root, "parent", false, &m->parent)
-            && get_parts(r, root, &m->content) && get_long(r, root, "tokens", -1, -1, &m->tokens)
-            && get_bool(r, root, "think", false, &m->think);
+               && get_parts(r, root, &m->content) && get_long(r, root, "tokens", -1, -1, &m->tokens)
+               && get_bool(r, root, "think", false, &m->think);
     case MSG_MODEL_REPLIED:
         return get_str(r, root, "run", true, &m->run) && get_u64(r, root, "re", true, &m->re)
-            && get_parts(r, root, &m->content) && get_calls(r, root, &m->calls)
-            && get_long(r, root, "tokens", -1, -1, &m->tokens) && get_str(r, root, "model", false, &m->model)
-            && get_str(r, root, "adapter", false, &m->adapter);
+               && get_parts(r, root, &m->content) && get_calls(r, root, &m->calls)
+               && get_long(r, root, "tokens", -1, -1, &m->tokens) && get_str(r, root, "model", false, &m->model)
+               && get_str(r, root, "adapter", false, &m->adapter);
     case MSG_TOOL_FINISHED:
         return get_str(r, root, "run", true, &m->run) && get_u64(r, root, "re", true, &m->re)
-            && get_parts(r, root, &m->content) && get_bool(r, root, "ok", true, &m->ok);
+               && get_parts(r, root, &m->content) && get_bool(r, root, "ok", true, &m->ok);
     case MSG_STOP:
     case MSG_END_RUN:
     case MSG_FORGET:
-    case MSG_REMEMBER:
-        return get_str(r, root, "run", true, &m->run);
-    case MSG_MEMORY:
-        return get_setting_text(r, root, "exchanges", &m->setting);
+    case MSG_REMEMBER: return get_str(r, root, "run", true, &m->run);
+    case MSG_MEMORY: return get_setting_text(r, root, "exchanges", &m->setting);
     case MSG_SETTINGS: {
         yyjson_val *saved = yyjson_obj_get(root, "settings");
         if (saved == NULL || !yyjson_is_obj(saved)) {
@@ -413,15 +409,13 @@ static bool decode_fields(reader *r, yyjson_val *root, message *m)
             return true;
         }
         return get_setting_text(r, saved, "memory", &m->setting)
-            && get_setting_text(r, saved, "tools", &m->tools_setting);
+               && get_setting_text(r, saved, "tools", &m->tools_setting);
     }
-    case MSG_TOOLS:
-        return get_setting_text(r, root, "state", &m->setting);
-    case MSG_REGISTRY:
-        return get_registry(r, root, m);
+    case MSG_TOOLS: return get_setting_text(r, root, "state", &m->setting);
+    case MSG_REGISTRY: return get_registry(r, root, m);
     case MSG_FEEDBACK:
         return get_str(r, root, "run", false, &m->run) && get_str(r, root, "item", false, &ignored)
-            && get_str(r, root, "signal", true, &ignored);
+               && get_str(r, root, "signal", true, &ignored);
     }
     return false;
 }
@@ -470,7 +464,7 @@ static bool get_tools(reader *r, yyjson_val *obj, profile *p)
         return fail(r, "tools");
     size_t i, max;
     yyjson_val *v;
-    yyjson_arr_foreach(arr, i, max, v) {
+    yyjson_arr_foreach (arr, i, max, v) {
         yyjson_val *schema = yyjson_is_obj(v) ? yyjson_obj_get(v, "schema") : NULL;
         if (!yyjson_is_obj(v) || !get_str(r, v, "name", true, &at[i].name)
             || !get_str(r, v, "description", false, &at[i].description) || schema == NULL || !yyjson_is_obj(schema)
@@ -508,13 +502,13 @@ bool decode_config(arena *keep, arena *scratch, const char *json, size_t len, pr
     long rounds, repeats;
     *p = (profile){ 0 };
     bool ok = get_str(&r, obj, "name", false, &p->name) && get_str(&r, obj, "system", false, &p->system)
-           && get_str(&r, obj, "role", false, &p->role) && get_str(&r, obj, "adapter", false, &p->adapter)
-           && get_long(&r, obj, "context", 8192, 256, &p->context)
-           && get_long(&r, obj, "max_reply_tokens", 1024, 16, &p->max_reply_tokens)
-           && get_long(&r, obj, "max_rounds", 8, 1, &rounds) && get_long(&r, obj, "max_repeats", 2, 1, &repeats)
-           && rounds <= 1000 && repeats <= 1000 && p->max_reply_tokens < p->context && get_tools(&r, obj, p)
-           && get_sampling(&r, obj, "sampling", &p->sampling)
-           && get_sampling(&r, obj, "sampling_thinking", &p->sampling_thinking);
+              && get_str(&r, obj, "role", false, &p->role) && get_str(&r, obj, "adapter", false, &p->adapter)
+              && get_long(&r, obj, "context", 8192, 256, &p->context)
+              && get_long(&r, obj, "max_reply_tokens", 1024, 16, &p->max_reply_tokens)
+              && get_long(&r, obj, "max_rounds", 8, 1, &rounds) && get_long(&r, obj, "max_repeats", 2, 1, &repeats)
+              && rounds <= 1000 && repeats <= 1000 && p->max_reply_tokens < p->context && get_tools(&r, obj, p)
+              && get_sampling(&r, obj, "sampling", &p->sampling)
+              && get_sampling(&r, obj, "sampling_thinking", &p->sampling_thinking);
     if (!ok) {
         *why = r.why != NULL ? r.why : "a limit in the profile is out of range";
         return false;
@@ -618,17 +612,24 @@ static yyjson_mut_val *write_request(yyjson_mut_doc *d, arena *scratch, const ef
 }
 
 static const char *const effect_names[] = {
-    [EFFECT_PROBE_HARDWARE] = "probe_hardware", [EFFECT_LOAD_MODEL] = "load_model",
-    [EFFECT_CALL_MODEL] = "call_model",         [EFFECT_RUN_TOOL] = "run_tool",
-    [EFFECT_CANCEL] = "cancel",                 [EFFECT_SHOW] = "show",
-    [EFFECT_APPEND_LOG] = "append_log",         [EFFECT_ERROR] = "error",
-    [EFFECT_SAVE_SETTING] = "save_setting",     [EFFECT_CLEAR_CACHE] = "clear_cache",
+    [EFFECT_PROBE_HARDWARE] = "probe_hardware",
+    [EFFECT_LOAD_MODEL] = "load_model",
+    [EFFECT_CALL_MODEL] = "call_model",
+    [EFFECT_RUN_TOOL] = "run_tool",
+    [EFFECT_CANCEL] = "cancel",
+    [EFFECT_SHOW] = "show",
+    [EFFECT_APPEND_LOG] = "append_log",
+    [EFFECT_ERROR] = "error",
+    [EFFECT_SAVE_SETTING] = "save_setting",
+    [EFFECT_CLEAR_CACHE] = "clear_cache",
 };
 
 static const char *const show_names[] = {
-    [SHOW_LOADING] = "loading",     [SHOW_READY] = "ready",   [SHOW_TEXT] = "text",
-    [SHOW_TOOL_STARTED] = "tool_started", [SHOW_TOOL_DONE] = "tool_done",
-    [SHOW_STOPPED] = "stopped",     [SHOW_DONE] = "done",     [SHOW_ERROR] = "error",   [SHOW_NOTE] = "note",
+    [SHOW_LOADING] = "loading",     [SHOW_READY] = "ready",
+    [SHOW_TEXT] = "text",           [SHOW_TOOL_STARTED] = "tool_started",
+    [SHOW_TOOL_DONE] = "tool_done", [SHOW_STOPPED] = "stopped",
+    [SHOW_DONE] = "done",           [SHOW_ERROR] = "error",
+    [SHOW_NOTE] = "note",
 };
 
 static void write_show(yyjson_mut_doc *d, yyjson_mut_val *o, const effect *e)
@@ -636,28 +637,17 @@ static void write_show(yyjson_mut_doc *d, yyjson_mut_val *o, const effect *e)
     yyjson_mut_obj_add_str(d, o, "event", show_names[e->event]);
     switch (e->event) {
     case SHOW_LOADING:
-    case SHOW_READY:
-        add_str(d, o, "model", e->text);
-        break;
-    case SHOW_TEXT:
-        yyjson_mut_obj_add_val(d, o, "parts", write_parts(d, e->content));
-        break;
-    case SHOW_TOOL_STARTED:
-        add_str(d, o, "tool", e->text);
-        break;
+    case SHOW_READY: add_str(d, o, "model", e->text); break;
+    case SHOW_TEXT: yyjson_mut_obj_add_val(d, o, "parts", write_parts(d, e->content)); break;
+    case SHOW_TOOL_STARTED: add_str(d, o, "tool", e->text); break;
     case SHOW_TOOL_DONE:
         add_str(d, o, "tool", e->text);
         yyjson_mut_obj_add_bool(d, o, "ok", e->ok);
         break;
-    case SHOW_ERROR:
-        add_str(d, o, "reason", e->text);
-        break;
-    case SHOW_NOTE:
-        add_str(d, o, "text", e->text);
-        break;
+    case SHOW_ERROR: add_str(d, o, "reason", e->text); break;
+    case SHOW_NOTE: add_str(d, o, "text", e->text); break;
     case SHOW_STOPPED:
-    case SHOW_DONE:
-        break;
+    case SHOW_DONE: break;
     }
 }
 
@@ -671,8 +661,7 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
     if (e->run.n)
         add_str(d, o, "run", e->run);
     switch (e->kind) {
-    case EFFECT_PROBE_HARDWARE:
-        break;
+    case EFFECT_PROBE_HARDWARE: break;
     case EFFECT_LOAD_MODEL: {
         yyjson_mut_val *m = yyjson_mut_obj(d);
         add_str(d, m, "name", e->plan.name);
@@ -699,9 +688,7 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
             yyjson_mut_obj_add_bool(d, o, "think", true);
         yyjson_mut_obj_add_val(d, o, "request", write_request(d, scratch, e));
         break;
-    case EFFECT_RUN_TOOL:
-        yyjson_mut_obj_add_val(d, o, "call", write_call(d, &e->call));
-        break;
+    case EFFECT_RUN_TOOL: yyjson_mut_obj_add_val(d, o, "call", write_call(d, &e->call)); break;
     case EFFECT_CANCEL: {
         yyjson_mut_val *ids = yyjson_mut_arr(d);
         for (size_t i = 0; i < e->ncancel; i++)
@@ -709,18 +696,12 @@ static yyjson_mut_val *write_effect(yyjson_mut_doc *d, arena *scratch, const eff
         yyjson_mut_obj_add_val(d, o, "ids", ids);
         break;
     }
-    case EFFECT_SHOW:
-        write_show(d, o, e);
-        break;
+    case EFFECT_SHOW: write_show(d, o, e); break;
     case EFFECT_APPEND_LOG:
         yyjson_mut_obj_add_val(d, o, "message", yyjson_mut_rawn(d, e->logged.p, e->logged.n));
         break;
-    case EFFECT_ERROR:
-        add_str(d, o, "reason", e->text);
-        break;
-    case EFFECT_CLEAR_CACHE:
-        yyjson_mut_obj_add_int(d, o, "slot", e->slot);
-        break;
+    case EFFECT_ERROR: add_str(d, o, "reason", e->text); break;
+    case EFFECT_CLEAR_CACHE: yyjson_mut_obj_add_int(d, o, "slot", e->slot); break;
     case EFFECT_SAVE_SETTING:
         add_str(d, o, "key", e->text);
         if (e->value_text.p != NULL)

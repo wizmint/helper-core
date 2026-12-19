@@ -49,8 +49,9 @@ int platform_columns(void)
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0)
         return ws.ws_col;
     const char *env = getenv("COLUMNS");
-    int n = env != NULL ? atoi(env) : 0;
-    return n > 0 && n < 10000 ? n : 80;
+    char *end = NULL;
+    long n = env != NULL ? strtol(env, &end, 10) : 0;
+    return env != NULL && *env != '\0' && *end == '\0' && n > 0 && n < 10000 ? (int)n : 80;
 }
 
 void platform_drop_typed_ahead(void)

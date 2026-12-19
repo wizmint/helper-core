@@ -181,7 +181,7 @@ static void load(shell *sh, yyjson_val *effect)
     sh->model = NULL;
     char err[512] = "";
     snprintf(sh->model_name, sizeof sh->model_name, "%s", str_of(m, "name"));
-    sh->model = model_load(str_of(m, "path"), (int)yyjson_get_int(yyjson_obj_get(m, "context")), err, sizeof err);
+    sh->model = model_load(str_of(m, "path"), yyjson_get_int(yyjson_obj_get(m, "context")), err, sizeof err);
     yyjson_mut_val *root;
     yyjson_mut_doc *d = message(sh->model != NULL ? "model_loaded" : "model_failed", &root);
     yyjson_mut_obj_add_uint(d, root, "re", id_of(effect));
@@ -253,8 +253,9 @@ static void call(shell *sh, yyjson_val *effect)
     else if (request != NULL) {
         interrupted = 0;
         generating = 1;
-        status = model_generate(sh->model, request, (int)yyjson_get_int(yyjson_obj_get(effect, "max_tokens")),
-                                &sampling, yyjson_get_bool(yyjson_obj_get(effect, "think")), &interrupted, progress, sh, &reply, err, sizeof err);
+        status = model_generate(sh->model, request, yyjson_get_int(yyjson_obj_get(effect, "max_tokens")), &sampling,
+                                yyjson_get_bool(yyjson_obj_get(effect, "think")), &interrupted, progress, sh, &reply,
+                                err, sizeof err);
         generating = 0;
     }
     free(request);
@@ -285,7 +286,7 @@ static void call(shell *sh, yyjson_val *effect)
         yyjson_doc *r = yyjson_read(reply, strlen(reply), 0);
         size_t i, max;
         yyjson_val *k, *v;
-        yyjson_obj_foreach(yyjson_doc_get_root(r), i, max, k, v)
+        yyjson_obj_foreach (yyjson_doc_get_root(r), i, max, k, v)
             yyjson_mut_obj_add(root, yyjson_val_mut_copy(d, k), yyjson_val_mut_copy(d, v));
         yyjson_doc_free(r);
     }
@@ -318,7 +319,7 @@ static void show(shell *sh, yyjson_val *effect)
         size_t i, max;
         yyjson_val *p;
         int newline = 0;
-        yyjson_arr_foreach(yyjson_obj_get(effect, "parts"), i, max, p) {
+        yyjson_arr_foreach (yyjson_obj_get(effect, "parts"), i, max, p) {
             int reasoning = strcmp(str_of(p, "type"), "reasoning") == 0;
             const char *rest = not_shown(reasoning ? &sh->streamed_reasoning : &sh->streamed_text, str_of(p, "text"));
             if (*rest == '\0')
@@ -327,8 +328,7 @@ static void show(shell *sh, yyjson_val *effect)
                 print_reasoning(sh, rest);
                 end_reasoning(sh);
                 printf("\n\n");
-            }
-            else {
+            } else {
                 print_reply(sh, rest);
                 newline = 1;
             }
@@ -365,7 +365,8 @@ static void save_setting(shell *sh, yyjson_val *effect)
     save_result r = settings_save(sh->settings_path, key, value);
     if (r == SAVE_UNREADABLE)
         printf("%scould not save this setting: %s is not a JSON object, and is left as it is for you to fix; the "
-               "setting holds until you quit%s\n", NOTE, sh->settings_path, PLAIN);
+               "setting holds until you quit%s\n",
+               NOTE, sh->settings_path, PLAIN);
     else if (r == SAVE_FAILED)
         printf("%scould not save this setting in %s: it holds until you quit%s\n", NOTE, sh->settings_path, PLAIN);
 }
@@ -383,7 +384,7 @@ static int deliver(shell *sh, helper_core *core, char *msg)
     yyjson_val *effects = doc != NULL ? yyjson_obj_get(yyjson_doc_get_root(doc), "effects") : NULL;
     size_t i, max;
     yyjson_val *e;
-    yyjson_arr_foreach(effects, i, max, e) {
+    yyjson_arr_foreach (effects, i, max, e) {
         const char *kind = str_of(e, "kind");
         if (strcmp(kind, "append_log") == 0 && sh->log != NULL) {
             char *line = yyjson_val_write(yyjson_obj_get(e, "message"), 0, NULL);
@@ -398,7 +399,7 @@ static int deliver(shell *sh, helper_core *core, char *msg)
         }
     }
     fflush(stdout);
-    yyjson_arr_foreach(effects, i, max, e) {
+    yyjson_arr_foreach (effects, i, max, e) {
         const char *kind = str_of(e, "kind");
         if (strcmp(kind, "probe_hardware") == 0)
             probe(sh, id_of(e));

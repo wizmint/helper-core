@@ -71,8 +71,8 @@ static double atom(calc *c)
         if (end == digits || *end != '\0')
             c->error = "a number is malformed";
     } else if (c->error == NULL) {
-        c->error = *c->at ? "the expression has a character the calculator does not know"
-                          : "the expression ends too soon";
+        c->error =
+            *c->at ? "the expression has a character the calculator does not know" : "the expression ends too soon";
     }
     c->depth--;
     return v;
