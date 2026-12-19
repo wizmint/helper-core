@@ -1,2 +1,5 @@
+/summary
+/summary now
 /compact
 Where do I live?
+/summary

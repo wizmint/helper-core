@@ -9,6 +9,7 @@
 [33m/recall [message][0m    [33mRecall long term memory clearly.[0m
 [33m/remember[0m            [33mRemember past turns again.[0m
 [33m/retry[0m               [33mWrite the last reply again.[0m
+[33m/summary[0m             [33mShow what compacting wrote.[0m
 [33m/tools [on/off][0m      [33mTurn tools on and off.[0m
 [33m/undo[0m                [33mTake back your last message.[0m
 

@@ -25,4 +25,7 @@ int store_search(store *s, const char *run, yyjson_val *terms, long before, long
 
 int store_count(store *s, const char *run, long *messages, int64_t *since);
 
+/* The saved summary, malloc'd, or NULL when there is none; *first is the turn it ends before. */
+char *store_summary(store *s, const char *run, long *first);
+
 #endif

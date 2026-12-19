@@ -1,6 +1,7 @@
 #include "commands.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -107,6 +108,20 @@ static char *rest_of(char *line)
     return line;
 }
 
+static void summary_command(shell *sh)
+{
+    long first = 0;
+    char *text = store_summary(sh->store, "main", &first);
+    if (text == NULL || text[0] == '\0') {
+        printf("%sthere is no summary yet: %s/compact%s%s makes one%s\n", NOTE, COMMAND, PLAIN, NOTE, PLAIN);
+        free(text);
+        return;
+    }
+    printf("%sthe summary the model gets in place of the first %ld message%s:%s\n\n%s\n", NOTE, first,
+           first == 1 ? "" : "s", PLAIN, text);
+    free(text);
+}
+
 static int recall_command(shell *sh, helper_core *core, char *line)
 {
     const char *question = rest_of(line);
@@ -168,6 +183,7 @@ static int help(void)
     lines += help_entry("/recall [message]", "Recall long term memory clearly.");
     lines += help_entry("/remember", "Remember past turns again.");
     lines += help_entry("/retry", "Write the last reply again.");
+    lines += help_entry("/summary", "Show what compacting wrote.");
     lines += help_entry("/tools [on/off]", "Turn tools on and off.");
     lines += help_entry("/undo", "Take back your last message.");
     putchar('\n');
@@ -184,7 +200,8 @@ int command(shell *sh, helper_core *core, char *line)
                PLAIN);
     else if (words_in(line) == 2
              && (names(line, "/help") || names(line, "/new") || names(line, "/forget") || names(line, "/remember")
-                 || names(line, "/retry") || names(line, "/undo") || names(line, "/quit") || names(line, "/exit"))) {
+                 || names(line, "/retry") || names(line, "/undo") || names(line, "/summary") || names(line, "/quit")
+                 || names(line, "/exit"))) {
         char word[16];
         sscanf(line, " %15s", word);
         printf("%s%s%s%s takes nothing after it%s\n", COMMAND, word, PLAIN, NOTE, PLAIN);
@@ -202,6 +219,8 @@ int command(shell *sh, helper_core *core, char *line)
         ok = run_command(sh, core, "forget");
     else if (is_word(line, "/remember"))
         ok = run_command(sh, core, "remember");
+    else if (is_word(line, "/summary"))
+        summary_command(sh);
     else if (is_word(line, "/retry"))
         ok = run_command(sh, core, "retry");
     else if (is_word(line, "/undo"))

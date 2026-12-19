@@ -167,6 +167,28 @@ int store_save_summary(store *s, const char *run, const char *text, long first)
     return ok;
 }
 
+char *store_summary(store *s, const char *run, long *first)
+{
+    sqlite3_stmt *st = NULL;
+    char *text = NULL;
+    if (s == NULL || s->db == NULL
+        || sqlite3_prepare_v2(s->db, "SELECT text, first FROM summaries WHERE run = ?", -1, &st, NULL) != SQLITE_OK)
+        return NULL;
+    sqlite3_bind_text(st, 1, run, -1, SQLITE_STATIC);
+    if (sqlite3_step(st) == SQLITE_ROW) {
+        const char *t = (const char *)sqlite3_column_text(st, 0);
+        size_t n = t != NULL ? strlen(t) : 0;
+        text = malloc(n + 1);
+        if (text != NULL) {
+            memcpy(text, t != NULL ? t : "", n);
+            text[n] = '\0';
+        }
+        *first = (long)sqlite3_column_int64(st, 1);
+    }
+    sqlite3_finalize(st);
+    return text;
+}
+
 char *store_restore_message(store *s, const char *run)
 {
     sqlite3_stmt *st = NULL;

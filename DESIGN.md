@@ -305,7 +305,7 @@ It has three modes:
   Replies show as they are generated: the shell displays the text so far, and the core still decides on the finished
   reply alone. Ctrl-C stops a reply (and what was typed meanwhile is dropped), or at the prompt clears the line; it never quits,
   and an empty line does nothing. `/quit`, `/exit`, `quit`, `exit` or Ctrl-D quits. `--log` records the session for `replay`; `--think` lets reasoning models reason. Commands:
-  `/help`, `/memory`, `/tools`, `/compact`, `/recall`, `/new`, `/forget`, `/remember`, `/retry`, `/undo` (sections 7 and 13 say what
+  `/help`, `/memory`, `/tools`, `/compact`, `/recall`, `/new`, `/forget`, `/remember`, `/retry`, `/undo`, `/summary` (sections 7 and 13 say what
   they do). Later:
   `/feedback <signal>`, `/state` (print the core's state), `/model`.  `--registry FILE` uses another model registry than `registry/models.json` beside the build.
 - **`drive`**: read messages as JSON lines from a file or stdin and print each effect as a JSON line. This tests the

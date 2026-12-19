@@ -62,6 +62,7 @@ In the chat:
 | `/recall Q` | search the whole conversation, also what the model no longer sees, and answer Q from it; `/recall` alone says how much it can search |
 | `/new` | a new conversation: deletes the old one from this computer and the model's cache, and clears the screen |
 | `/forget`, `/remember` | the model forgets the conversation so far, or gets it back, as much as fits |
+| `/summary` | show the summary compacting wrote, the text the model gets in place of the older messages |
 | `/retry` | write the last reply again; after `/recall`, the search stays and only the reply is new |
 | `/undo` | take back your last message and its reply, from the saved conversation too |
 | `/quit` | quit; so do `/exit`, `quit`, `exit` and Ctrl-D. Ctrl-C stops a reply, or clears what you were typing; it never quits, and neither does an empty line |
